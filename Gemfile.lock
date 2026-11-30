@@ -212,7 +212,7 @@ GEM
     prism (2.1.0-x86_64-darwin)
     prism (2.1.0-x86_64-linux-gnu)
     prism (2.1.0-x86_64-linux-musl)
-    public_suffix (7.0.5)
+    public_suffix (7.1.0)
     qbash (0.8.4)
       backtrace (> 0)
       elapsed (> 0)
