@@ -149,7 +149,7 @@
                 <xsl:if test="position() &gt; 1">
                   <xsl:text>,</xsl:text>
                 </xsl:if>
-                <xsl:variable name="observed" select="*[name()=$n]/@z:observation"/>
+                <xsl:variable name="observed" select="*[name()=$n][1]/@z:observation"/>
                 <xsl:value-of select="if ($observed) then concat(&quot;'&quot;, $observed, &quot;'&quot;) else 'null'"/>
               </xsl:for-each>
               <xsl:text>]</xsl:text>

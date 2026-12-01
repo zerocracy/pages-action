@@ -53,7 +53,8 @@ class TestQoSection < Minitest::Test
       "<xsl:with-param name='title' select=\"'QoS'\"/>" \
       '</xsl:call-template></r>',
       '<fb><f><when>2024-07-01T10:00:00Z</when><what>quality-of-service</what>' \
-      '<n_composite>0.5</n_composite><n_average_issue_lifetime>0.2</n_average_issue_lifetime></f>' \
+      '<n_composite>0.5</n_composite><n_composite>0.8</n_composite>' \
+      '<n_average_issue_lifetime>0.2</n_average_issue_lifetime></f>' \
       '<f><when>2024-07-03T10:00:00Z</when><what>quality-of-service</what>' \
       '<n_average_pull_lifetime>0.3</n_average_pull_lifetime></f>' \
       '<f><when>2024-07-10T10:00:00Z</when><what>quality-of-service</what>' \
