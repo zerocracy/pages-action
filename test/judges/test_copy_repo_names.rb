@@ -9,6 +9,32 @@ require 'fbe/octo'
 require_relative '../test__helper'
 
 class TestCopyRepoNames < Minitest::Test
+  def test_leaves_details_from_another_source_alone_when_ids_coincide
+    fb = Factbase.new
+    foreign = fb.insert
+    foreign.what = 'repo-details'
+    foreign.where = 'gitlab'
+    foreign.repository = 12_345
+    foreign.repository_name = 'gitlab/project'
+    github = fb.insert
+    github.what = 'award'
+    github.where = 'github'
+    github.repository = 12_345
+    load_it('copy-repo-names', fb, 'testing' => true)
+    details = fb.query('(and (eq what "repo-details") (eq repository 12345))').each
+    assert_equal(%w[github gitlab], details.map(&:where).sort)
+  end
+
+  def test_does_not_look_up_a_repository_from_another_source_on_github
+    fb = Factbase.new
+    award = fb.insert
+    award.what = 'award'
+    award.where = 'gitlab'
+    award.repository = 12_345
+    load_it('copy-repo-names', fb, 'testing' => true)
+    assert_empty(fb.query('(eq what "repo-details")').each.to_a)
+  end
+
   def test_refreshes_existing_repository_details
     fb = Factbase.new
     award = fb.insert

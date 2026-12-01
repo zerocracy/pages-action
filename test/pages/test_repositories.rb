@@ -16,6 +16,17 @@ class TestRepositories < Minitest::Test
     assert_equal(expected, xml.xpath('//li').map { |item| item.text.strip })
   end
 
+  def test_links_only_github_and_legacy_repositories_to_github
+    facts = [
+      '<f><what>repo-details</what><where>gitlab</where><repository_name>org/foreign</repository_name></f>',
+      '<f><what>repo-details</what><where>github</where><repository_name>org/github</repository_name></f>',
+      '<f><what>repo-details</what><repository_name>org/legacy</repository_name></f>'
+    ]
+    xml = xslt("<r><xsl:apply-templates select='/' mode='repositories'/></r>", "<fb>#{facts.join}</fb>")
+    links = xml.xpath('//li/a/@href').map(&:text)
+    assert_equal(%w[https://github.com/org/github https://github.com/org/legacy], links)
+  end
+
   def test_sorts_repositories_ignoring_case
     names = %w[yegor256/factbase zerocracy/Zerocracy.github.io zerocracy/baza Yegor256/Tacit]
     facts = names.map { |n| "<f><what>repo-details</what><repository_name>#{n}</repository_name></f>" }.join
