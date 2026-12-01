@@ -304,8 +304,16 @@
                   </xsl:if>
                 </xsl:for-each>
               </xsl:when>
+              <xsl:when test="$id = ''">
+                <xsl:value-of select="substring-after($key, 'name:')"/>
+              </xsl:when>
               <xsl:otherwise>
-                <xsl:value-of select="if ($id = '') then substring-after($key, 'name:') else (current-group()/who_name[normalize-space(.) != ''])[last()]"/>
+                <xsl:for-each select="current-group()/who_name[normalize-space(.) != '']">
+                  <xsl:sort select="z:when(../when)" order="ascending"/>
+                  <xsl:if test="position() = last()">
+                    <xsl:value-of select="."/>
+                  </xsl:if>
+                </xsl:for-each>
               </xsl:otherwise>
             </xsl:choose>
           </xsl:variable>

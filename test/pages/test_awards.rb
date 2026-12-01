@@ -919,6 +919,20 @@ class TestAwards < Minitest::Test
     assert_equal('lazy', img['loading'], xml)
   end
 
+  def test_shows_the_newest_login_when_awards_are_stored_out_of_order
+    facts = [%w[new-login 2024-06-01], %w[old-login 2024-05-30]].map do |login, date|
+      "<f><who>42</who><who_name>#{login}</who_name><award>5</award>" \
+        "<is_human>1</is_human><when>#{date}T00:00:00Z</when></f>"
+    end.join
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>", "<fb>#{facts}</fb>",
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    link = xml.at_xpath('//table[@id="awards"]/tbody/tr/td/span/a')
+    assert_equal('@new-login', link.text)
+    assert_equal('https://github.com/new-login', link['href'])
+  end
+
   def test_keeps_who_name_when_last_fact_in_group_lacks_it
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
