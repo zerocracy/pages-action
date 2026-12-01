@@ -35,7 +35,15 @@
             <xsl:variable name="n" select="."/>
             <xsl:variable name="has" select="$week[*[name()=$n]]"/>
             <xsl:variable name="last" select="max(for $x in $has return z:when($x/when))"/>
-            <xsl:copy-of select="$has[z:when(when) = $last][last()]/*[name()=$n]"/>
+            <xsl:for-each select="$has[z:when(when) = $last][last()]/*[name()=$n]">
+              <xsl:copy>
+                <xsl:copy-of select="@*"/>
+                <xsl:if test="z:day(xs:date($last)) != z:day(xs:date($latest))">
+                  <xsl:attribute name="z:observation" select="format-date(xs:date($last), '[D1] [MN,*-3] [Y]')"/>
+                </xsl:if>
+                <xsl:copy-of select="node()"/>
+              </xsl:copy>
+            </xsl:for-each>
           </xsl:for-each>
         </f>
       </xsl:for-each-group>
@@ -133,7 +141,20 @@
                 </xsl:otherwise>
               </xsl:choose>
             </xsl:for-each>
-            <xsl:text>]}</xsl:text>
+            <xsl:text>]</xsl:text>
+            <xsl:if test="$facts/f/*[name()=$n]/@z:observation">
+              <xsl:text>,observationDates:[</xsl:text>
+              <xsl:for-each select="$facts/f">
+                <xsl:sort select="z:when(when)" order="ascending"/>
+                <xsl:if test="position() &gt; 1">
+                  <xsl:text>,</xsl:text>
+                </xsl:if>
+                <xsl:variable name="observed" select="*[name()=$n]/@z:observation"/>
+                <xsl:value-of select="if ($observed) then concat(&quot;'&quot;, $observed, &quot;'&quot;) else 'null'"/>
+              </xsl:for-each>
+              <xsl:text>]</xsl:text>
+            </xsl:if>
+            <xsl:text>}</xsl:text>
           </xsl:for-each>
           <xsl:text>]});});</xsl:text>
         </xsl:variable>

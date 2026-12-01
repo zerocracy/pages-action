@@ -62,6 +62,7 @@ class TestQoSection < Minitest::Test
     )
     script = xml.xpath('//script').map(&:content).join
     assert_includes(script, "labels:['7/3','7/10']", xml)
+    assert_match(/label:'Composite',[^}]*observationDates:\['1 JUL 2024',null\]/, script, xml)
     assert_includes(script, "label:'Composite',borderColor:'orange',data:[0.5,0.6]", xml)
     assert_match(/label:'Average Issue Lifetime',[^}]*data:\[0\.2,null\]/, script, xml)
     assert_match(/label:'Average Pull Lifetime',[^}]*data:\[0\.3,null\]/, script, xml)
