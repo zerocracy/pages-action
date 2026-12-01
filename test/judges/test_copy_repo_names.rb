@@ -25,6 +25,20 @@ class TestCopyRepoNames < Minitest::Test
     assert_equal(%w[github gitlab], details.map(&:where).sort)
   end
 
+  def test_preserves_mixed_provider_details_and_refreshes_repeated_github_markers
+    fb = Factbase.new
+    [%w[gitlab github], %w[bitbucket github], %w[github github]].each do |sources|
+      detail = fb.insert
+      detail.what = 'repo-details'
+      detail.repository = 12_345
+      sources.each { |source| detail.where = source }
+      detail.repository_name = sources.first
+    end
+    load_it('copy-repo-names', fb, 'testing' => true)
+    details = fb.query('(eq what "repo-details")').each.map(&:repository_name)
+    assert_equal(%w[bitbucket gitlab yegor256/test], details.sort)
+  end
+
   def test_does_not_look_up_a_repository_from_another_source_on_github
     fb = Factbase.new
     award = fb.insert
