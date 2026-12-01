@@ -35,6 +35,16 @@ class TestAddBylawsHtml < Minitest::Test
     end
   end
 
+  def test_renders_other_policies_when_one_formula_has_incomplete_syntax
+    fb = Factbase.new
+    with_formula(fb)
+    fb.query('(eq what "pmp")').each.first.hr_incomplete = '(award (give 7 "bonus")'
+    log = Loog::Buffer.new
+    load_it('add-bylaws-html', fb, {}, log)
+    assert_includes(html(fb), '<strong>10</strong>', fb.to_json)
+    assert_includes(log.to_s, 'hr_incomplete')
+  end
+
   def test_skips_a_formula_that_cannot_be_rendered
     fb = Factbase.new
     with_formula(fb)
