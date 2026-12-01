@@ -10,12 +10,15 @@ def finite?(value)
   value.is_a?(Numeric) && (!value.is_a?(Float) || value.finite?)
 end
 
+def usable?(values)
+  !values.nil? && !values.empty? && values.all? { |v| finite?(v) }
+end
+
 def fits?(fact, name)
   return false unless name == 'composite' || name.match?(/^[a-z]+_[a-z]+.*$/)
   return false if name.start_with?('n_')
-  return false if name.start_with?('some_') && !fact["average_#{name.delete_prefix('some_')}"].nil?
-  vv = fact[name]
-  !vv.nil? && !vv.empty? && vv.all? { |v| finite?(v) }
+  return false if name.start_with?('some_') && usable?(fact["average_#{name.delete_prefix('some_')}"])
+  usable?(fact[name])
 end
 
 def value(fact, name)
