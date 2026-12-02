@@ -552,7 +552,7 @@ class TestVitals < Minitest::Test
           "-s:#{Shellwords.escape(input)}",
           "-xsl:#{Shellwords.escape(File.join(__dir__, '../../xsl/vitals.xsl'))}",
           "-o:#{Shellwords.escape(output)}"
-        ] + %W[
+        ] + %w[
           today=2024-09-26T04:04:04Z
           name=test
           palette=classic
