@@ -9,6 +9,18 @@ require 'fbe/octo'
 require_relative '../test__helper'
 
 class TestCopyRepoNames < Minitest::Test
+  def test_copies_each_repository_referenced_by_one_fact
+    fb = Factbase.new
+    fact = fb.insert
+    fact.what = 'award'
+    fact.repository = 12_345
+    fact.repository = 67_890
+    fb.insert.repository = 12_345
+    load_it('copy-repo-names', fb, 'testing' => true)
+    ids = fb.query('(eq what "repo-details")').each.map(&:repository)
+    assert_equal([12_345, 67_890], ids.sort)
+  end
+
   def test_refreshes_existing_repository_details
     fb = Factbase.new
     award = fb.insert
