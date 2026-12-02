@@ -7,7 +7,7 @@ require 'fbe/fb'
 require 'fbe/octo'
 
 github = '(or (absent where) (and (eq where "github") (not (lt where "github")) (not (gt where "github"))))'
-ids = Fbe.fb.query("(and (exists repository) #{github})").each.map(&:repository).uniq
+ids = Fbe.fb.query("(and (exists repository) #{github})").each.flat_map { |f| f['repository'] }.uniq
 return if ids.empty?
 
 repos =
