@@ -64,7 +64,9 @@
           </summary>
           <label>
             <xsl:text>Chart line </xsl:text>
-            <select><xsl:text> </xsl:text></select>
+            <select>
+              <xsl:text> </xsl:text>
+            </select>
           </label>
           <label>
             <input type="checkbox"/>
