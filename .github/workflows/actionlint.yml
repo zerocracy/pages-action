@@ -21,8 +21,8 @@ jobs:
     timeout-minutes: 15
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: reviewdog/action-actionlint@v1.81.2
+      - uses: actions/checkout@v7.0.1
+      - uses: reviewdog/action-actionlint@v1.85.0
 
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}

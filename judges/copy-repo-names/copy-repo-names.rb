@@ -6,15 +6,19 @@
 require 'fbe/fb'
 require 'fbe/octo'
 
-ids = Fbe.fb.query('(exists repository)').each.map(&:repository).uniq
+ids = Fbe.fb.query('(exists repository)').each.flat_map { |f| f['repository'] }.uniq
 return if ids.empty?
 
 repos =
   ids.each_with_object({}) do |id, h|
     h[id] = Fbe.octo.repository(id)
-  rescue Fbe::OffQuota
+  rescue Fbe::OffQuota => e
+    $loog.warn(
+      "Can't fetch repository ##{id}: #{e.class}: #{e.message}, #{ids.size - h.size} repositories left unrefreshed"
+    )
     break h
-  rescue Octokit::Error, Faraday::Error
+  rescue Octokit::Error, Faraday::Error => e
+    $loog.warn("Can't fetch repository ##{id}: #{e.class}: #{e.message}")
     next
   end
 

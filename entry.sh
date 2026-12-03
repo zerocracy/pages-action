@@ -12,6 +12,8 @@ if [ -z "${LATEST_VERSION}" ]; then
     if command -v curl >/dev/null 2>&1; then
         declare -a curl_args=(-s --max-time 10)
         token="$(printenv "INPUT_GITHUB-TOKEN" || true)"
+        token="${token#"${token%%[![:space:]]*}"}"
+        token="${token%"${token##*[![:space:]]}"}"
         if [ -n "${token}" ]; then
             curl_args+=(-H "Authorization: token ${token}")
         fi
@@ -29,6 +31,8 @@ fi
 echo "The 'pages-action' ${VERSION} is running"
 
 github_token=$(printenv "INPUT_GITHUB-TOKEN" || true)
+github_token="${github_token#"${github_token%%[![:space:]]*}"}"
+github_token="${github_token%"${github_token##*[![:space:]]}"}"
 if [ -n "${github_token}" ]; then
     echo "::add-mask::${github_token}"
 fi
@@ -205,7 +209,7 @@ fi
 # The "judges" splits these lists on commas and keeps the spaces around each
 # name, so "when, what" would mean the columns "when" and " what".
 trimmed() {
-    sed -E 's/[[:space:]]*,[[:space:]]*/,/g; s/^[[:space:]]+//; s/[[:space:]]+$//' <<< "$1"
+    sed -E 's/[[:space:]]*,[[:space:]]*/,/g; s/^[[:space:]]+//; s/[[:space:]]+$//' <<< "${1//$'\n'/ }"
 }
 INPUT_COLUMNS=$(trimmed "${INPUT_COLUMNS}")
 INPUT_HIGHLIGHTED=$(trimmed "${INPUT_HIGHLIGHTED}")
@@ -215,7 +219,7 @@ for f in yaml xml json html; do
     run_judges "${gopts[@]}" print \
         --format "${f}" \
         --columns "${INPUT_COLUMNS}" \
-        --highlighted "${INPUT_HIGHLIGHTED}"\
+        --highlighted "${INPUT_HIGHLIGHTED}" \
         --hidden "${INPUT_HIDDEN}" \
         --title "${name}" \
         "${INPUT_FACTBASE}" \
@@ -262,12 +266,15 @@ if [ "${github_token_found}" == "true" ]; then
     echo "The 'github_token' option is set, using it"
 fi
 if [ "${github_token_found}" == "false" ]; then
-    if [ -z "$(printenv "INPUT_GITHUB-TOKEN")" ]; then
+    token="$(printenv "INPUT_GITHUB-TOKEN" || true)"
+    token="${token#"${token%%[![:space:]]*}"}"
+    token="${token%"${token##*[![:space:]]}"}"
+    if [ -z "${token}" ]; then
         echo "The 'github-token' plugin parameter is not set (\$INPUT_GITHUB-TOKEN is empty)"
     else
         echo "The 'github-token' plugin parameter is set, using it"
         set +x
-        options+=("--option=github_token=$(printenv "INPUT_GITHUB-TOKEN")");
+        options+=("--option=github_token=${token}");
         [ "${INPUT_VERBOSE}" == 'true' ] && set -x
         github_token_found=true
     fi
@@ -374,16 +381,16 @@ echo "Calculating integrity hashes for JS files..."
 # Tablesorter 2.32.0 uses $.trim and $.isFunction, removed in jQuery 4.
 # UNPKG serves Chroma's .cjs bundle with a browser-compatible JavaScript MIME type.
 declare -a js_urls=(
-    "https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"
+    "https://cdnjs.cloudflare.com/ajax/libs/jquery/3.8.0/jquery.min.js"
     "https://cdnjs.cloudflare.com/ajax/libs/jquery.tablesorter/2.32.0/js/jquery.tablesorter.min.js"
-    "https://cdn.jsdelivr.net/npm/chart.js@4.6.1"
-    "https://unpkg.com/chroma-js@3.2.0/dist/chroma.min.cjs"
+    "https://cdn.jsdelivr.net/npm/chart.js@4.6.2"
+    "https://unpkg.com/chroma-js@3.3.0/dist/chroma.min.cjs"
 )
 declare -a js_hashes=(
-    "1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs"
+    "y+mmtWM/UTOfSHNDviSCB4KK3sjOB+d26CdhTfXdfo+iil53SyrMmplvPuHHGfaD"
     "ArwQRauoLx1SFi62tbVaz0/5G73uk4P9LSFlRxe0JBRcw1DuzgAFIt0EG8XNtHXp"
-    "Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0"
-    "r8cXlFAps0e3Nzi0QOPFhhjZOCsr+0vMu/HAECigYk5MY9E8LY/L2wlqlwUDK05S"
+    "wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0"
+    "nk/jR5bDKx9yxoGjXnZnxJXXfH4DIVbww1bwAPSk31/1Ec/PX0PIKVszDvWMP8A5"
 )
 js_links=""
 for i in "${!js_urls[@]}"; do
@@ -394,7 +401,7 @@ for i in "${!js_urls[@]}"; do
 done
 js_links="${js_links%$'\n'}"
 
-java -jar "${SELF}/target/saxon.jar" \
+java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "-s:${staging}/${name}.rich.xml" \
     "-xsl:${SELF}/target/xsl/vitals.xsl" \
     "-o:${html}" \
@@ -416,7 +423,7 @@ html-minifier "${html}" --config-file "${SELF}/html-minifier-config.json" -o "${
 echo "HTML generated at: ${html}"
 
 svg=${staging}/${name}-badge.svg
-java -jar "${SELF}/target/saxon.jar" \
+java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "-s:${staging}/${name}.rich.xml" \
     "-xsl:${SELF}/target/xsl/badge.xsl" \
     "-o:${svg}" \
@@ -428,7 +435,19 @@ rm "${staging}/${name}.rich.xml"
 
 echo "Publishing generated files to: ${INPUT_OUTPUT}"
 for file in "${staging}"/*; do
+    destination="${INPUT_OUTPUT}/${file##*/}"
+    if [ -f "${file}" ] && [ -d "${destination}" ]; then
+        echo "Cannot replace a directory with a generated file: ${destination}" >&2
+        exit 1
+    fi
+done
+for file in "${staging}"/*; do
     if [ -f "${file}" ]; then
         mv -- "${file}" "${INPUT_OUTPUT}/"
     fi
 done
+
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    BUNDLE_GEMFILE="${SELF}/Gemfile" bundle exec ruby "${SELF}/makes/write-summary.rb" \
+        "${INPUT_OUTPUT}/${name}-vitals.html" "${GITHUB_STEP_SUMMARY}"
+fi

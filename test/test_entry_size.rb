@@ -10,13 +10,39 @@ require_relative 'test__helper'
 
 class TestEntrySize < Minitest::Test
   def test_passes_the_binary_size_after_the_judges_update_to_the_renderer
+    with_workspace do |source, dir, input|
+      stdout, stderr, status = run_entry(source, dir, input)
+      assert_predicate(status, :success?, "#{stdout}\n#{stderr}")
+      html = File.read(File.join(dir, 'output/input facts-vitals.html'))
+      assert_includes(html, "title=\"#{File.size(input)} bytes\"")
+      assert_includes(html, '20kB</span>')
+    end
+  end
+
+  def test_keeps_published_files_when_a_destination_is_a_directory
+    with_workspace do |source, dir, input|
+      badge = File.join(dir, 'output/input facts-badge.svg')
+      FileUtils.mkdir_p(File.join(dir, 'output/input facts.xml'))
+      File.write(badge, 'old badge')
+      stdout, stderr, status = run_entry(source, dir, input)
+      refute_predicate(status, :success?, "#{stdout}\n#{stderr}")
+      assert_equal('old badge', File.read(badge))
+      refute_path_exists(File.join(dir, 'output/input facts-vitals.html'))
+    end
+  end
+
+  private
+
+  def with_workspace
     source = File.expand_path('..', __dir__)
     saxon = File.join(source, 'target/saxon.jar')
     skip("Saxon not built at #{saxon}") unless File.exist?(saxon)
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p(%w[bin target/css target/js].map { |path| File.join(dir, path) })
       FileUtils.ln_s(File.join(source, 'xsl'), File.join(dir, 'target/xsl'))
-      FileUtils.ln_s(saxon, File.join(dir, 'target/saxon.jar'))
+      Dir.glob(File.join(source, 'target/*.jar')).each do |jar|
+        FileUtils.ln_s(jar, File.join(dir, 'target', File.basename(jar)))
+      end
       File.write(File.join(dir, 'target/css/main.css'), 'body{}')
       File.write(File.join(dir, 'target/js/main.js'), '')
       input = File.join(dir, 'input facts.fb')
@@ -35,25 +61,25 @@ class TestEntrySize < Minitest::Test
       File.write(File.join(dir, 'bin/bundle'), "#!/usr/bin/env bash\nprintf '  * fbe (0.0.50)\\n'\n")
       File.write(File.join(dir, 'bin/html-minifier'), "#!/usr/bin/env bash\nexit 0\n")
       %w[judges bundle html-minifier].each { |file| FileUtils.chmod(0o755, File.join(dir, 'bin', file)) }
-      stdout, stderr, status = Open3.capture3(
-        {
-          'PATH' => "#{dir}/bin:#{ENV.fetch('PATH')}",
-          'JUDGES' => File.join(dir, 'bin/judges'),
-          'GITHUB_WORKSPACE' => dir,
-          'INPUT_FACTBASE' => input,
-          'INPUT_OUTPUT' => 'output',
-          'INPUT_URL' => 'https://example.com',
-          'INPUT_ADLESS' => 'true',
-          'INPUT_VERBOSE' => 'false',
-          'INPUT_TODAY' => '2026-11-01T12:00:00Z',
-          'LATEST_VERSION' => '0.0.1'
-        },
-        'bash', File.join(source, 'entry.sh'), dir
-      )
-      assert_predicate(status, :success?, "#{stdout}\n#{stderr}")
-      html = File.read(File.join(dir, 'output/input facts-vitals.html'))
-      assert_includes(html, "title=\"#{File.size(input)} bytes\"")
-      assert_includes(html, '20kB</span>')
+      yield(source, dir, input)
     end
+  end
+
+  def run_entry(source, dir, input)
+    Open3.capture3(
+      {
+        'PATH' => "#{dir}/bin:#{ENV.fetch('PATH')}",
+        'JUDGES' => File.join(dir, 'bin/judges'),
+        'GITHUB_WORKSPACE' => dir,
+        'INPUT_FACTBASE' => input,
+        'INPUT_OUTPUT' => 'output',
+        'INPUT_URL' => 'https://example.com',
+        'INPUT_ADLESS' => 'true',
+        'INPUT_VERBOSE' => 'false',
+        'INPUT_TODAY' => '2026-11-01T12:00:00Z',
+        'LATEST_VERSION' => '0.0.1'
+      },
+      'bash', File.join(source, 'entry.sh'), dir
+    )
   end
 end

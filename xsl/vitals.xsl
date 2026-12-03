@@ -180,13 +180,18 @@
         </meta>
         <meta property="og:type" content="website"/>
         <xsl:if test="$url != ''">
-          <meta property="og:url" content="{$url}/{$name}-vitals.html"/>
+          <xsl:variable name="report-url" select="concat($url, '/', $name, '-vitals.html')"/>
+          <meta property="og:url" content="{$report-url}"/>
+          <link rel="canonical" href="{$report-url}"/>
         </xsl:if>
         <xsl:if test="$ads">
           <meta property="og:image" content="https://www.zerocracy.com/og/vitals.png"/>
           <meta property="og:image:type" content="image/png"/>
           <meta property="og:image:width" content="1200"/>
           <meta property="og:image:height" content="630"/>
+        </xsl:if>
+        <xsl:if test="not($ads) and $logo != ''">
+          <meta property="og:image" content="{$logo}"/>
         </xsl:if>
         <meta property="og:description" content="{$description}"/>
         <title>
