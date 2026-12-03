@@ -31,7 +31,7 @@ jobs:
           bundler-cache: true
       - run: bundle config set --global path "$(pwd)/vendor/bundle"
       - run: sudo apt-get update --yes --fix-missing && sudo apt-get install --yes libxml2-utils
-      - run: make install
+      - run: ./makes/install.sh
       - run: make assets
       - name: Validate CSS
         run: |
