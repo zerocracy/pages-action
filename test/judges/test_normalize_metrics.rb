@@ -79,6 +79,26 @@ class TestNormalizeMetrics < Minitest::Test
     assert_equal([0.0, 0.0], fb.query('(always)').each.map { |f| f['n_some_issue_lifetime'].first })
   end
 
+  def test_uses_raw_samples_when_the_reported_average_is_unusable
+    fb = Factbase.new
+    facts =
+      [Float::NAN, 'unknown', 20].map.with_index do |average, day|
+        sample = fb.insert
+        sample.what = 'quality-of-service'
+        sample.when = Time.utc(2024, 1, day + 1)
+        sample.average_issue_lifetime = average
+        sample.some_issue_lifetime = 10 * (day + 1)
+        sample
+      end
+    load_it('normalize-metrics', fb)
+    assert_equal([0.0], facts[0]['n_some_issue_lifetime'])
+    assert_equal([1.0], facts[1]['n_some_issue_lifetime'])
+    assert_nil(facts[0]['n_average_issue_lifetime'])
+    assert_nil(facts[1]['n_average_issue_lifetime'])
+    assert_nil(facts[2]['n_some_issue_lifetime'])
+    assert_equal([0.0], facts[2]['n_average_issue_lifetime'])
+  end
+
   def test_skips_non_finite_and_non_numeric_metric_values
     fb = Factbase.new
     first = fb.insert
