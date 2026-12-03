@@ -16,6 +16,15 @@ class TestRepositories < Minitest::Test
     assert_equal(expected, xml.xpath('//li').map { |item| item.text.strip })
   end
 
+  def test_labels_each_repository_count_with_its_own_value
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='repositories'/></r>",
+      '<fb><f><what>repo-details</what><repository_name>foo/bar</repository_name>' \
+      '<stars>2</stars><forks>7</forks><open_issues>4</open_issues></f></fb>'
+    )
+    assert_equal('foo/bar [ 2 stars · 7 forks · 4 open issues and pull requests ]', xml.xpath('//li').text.strip)
+  end
+
   def test_sorts_repositories_ignoring_case
     names = %w[yegor256/factbase zerocracy/Zerocracy.github.io zerocracy/baza Yegor256/Tacit]
     facts = names.map { |n| "<f><what>repo-details</what><repository_name>#{n}</repository_name></f>" }.join
