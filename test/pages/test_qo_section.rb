@@ -7,6 +7,22 @@ require 'English'
 require_relative '../test__helper'
 
 class TestQoSection < Minitest::Test
+  def test_places_the_line_picker_beside_its_chart
+    xml = xslt(
+      "<r><xsl:call-template name='qo-section'>" \
+      "<xsl:with-param name='what' select=\"'quality-of-service'\"/>" \
+      "<xsl:with-param name='title' select=\"'QoS'\"/></xsl:call-template></r>",
+      '<fb><f><when>2024-07-03T22:22:22Z</when><what>quality-of-service</what><n_build_mttr>2</n_build_mttr></f></fb>',
+      'today' => '2024-07-04T00:00:00Z'
+    )
+    id = xml.at_xpath('//canvas')['id']
+    picker = xml.at_xpath("//details[@id='#{id}-lines']")
+    refute_nil(picker, xml)
+    assert_equal('Choose chart lines', picker.at_xpath('summary').text)
+    refute_nil(picker.at_xpath('label/select'), xml)
+    refute_nil(picker.at_xpath("label/input[@type='checkbox']"), xml)
+  end
+
   def test_metric_colors_do_not_depend_on_fact_order
     facts = [
       '<f><when>2024-07-03T22:22:22Z</when><what>quality-of-service</what>' \

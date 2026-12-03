@@ -58,6 +58,19 @@
             <xsl:text> </xsl:text>
           </canvas>
         </div>
+        <details id="{$what}-lines" hidden="hidden">
+          <summary>
+            <xsl:text>Choose chart lines</xsl:text>
+          </summary>
+          <label>
+            <xsl:text>Chart line </xsl:text>
+            <select><xsl:text> </xsl:text></select>
+          </label>
+          <label>
+            <input type="checkbox"/>
+            <xsl:text> Visible</xsl:text>
+          </label>
+        </details>
         <xsl:variable name="js-content">
           <xsl:text>$(function(){qo_render('</xsl:text>
           <xsl:value-of select="$what"/>
