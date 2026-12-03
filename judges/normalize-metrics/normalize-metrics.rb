@@ -45,14 +45,6 @@ end
     end
   end
   facts.each do |f|
-    obsolete =
-      f.all_properties.select do |prop|
-        prop.start_with?('n_some_') && !f["average_#{prop.delete_prefix('n_some_')}"].nil?
-      end
-    unless obsolete.empty?
-      Fbe.delete(f, *obsolete)
-      f = Fbe.fb.query("(eq _id #{f._id})").each.first
-    end
     fresh = {}
     f.all_properties.each do |prop|
       next unless fits?(f, prop)
@@ -61,6 +53,14 @@ end
       ratio = ((value(f, prop) - s) / s).to_f
       next unless ratio.finite?
       fresh["n_#{prop}"] = ratio
+    end
+    obsolete =
+      f.all_properties.select do |prop|
+        prop.start_with?('n_some_') && !fresh.key?(prop) && !f["average_#{prop.delete_prefix('n_some_')}"].nil?
+      end
+    unless obsolete.empty?
+      Fbe.delete(f, *obsolete)
+      f = Fbe.fb.query("(eq _id #{f._id})").each.first
     end
     next if fresh.empty?
     Fbe.overwrite(f, fresh)
