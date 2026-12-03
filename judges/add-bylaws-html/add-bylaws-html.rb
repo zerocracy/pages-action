@@ -16,7 +16,7 @@ end
 htmls = []
 props.each do |prop, q|
   next unless q.is_a?(String)
-  next unless q.start_with?('(award')
+  next unless q.match?(/\A\s*\(\s*award\b/)
   md =
     begin
       Fbe::Award.new(q).bylaw.markdown

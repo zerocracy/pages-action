@@ -6,7 +6,7 @@
 require 'fbe/fb'
 require 'fbe/octo'
 
-ids = Fbe.fb.query('(exists repository)').each.map(&:repository).uniq
+ids = Fbe.fb.query('(exists repository)').each.flat_map { |f| f['repository'] }.uniq
 return if ids.empty?
 
 repos =

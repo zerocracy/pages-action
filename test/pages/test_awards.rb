@@ -9,6 +9,24 @@ require 'qbash'
 require_relative '../test__helper'
 
 class TestAwards < Minitest::Test
+  def test_keeps_the_known_login_when_a_newer_identity_has_no_name
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><what>who-has-name</what><who>42</who><name>alice</name><when>2024-06-01T00:00:00Z</when></f>
+          <f><what>who-has-name</what><who>42</who><when>2024-06-02T00:00:00Z</when></f>
+          <f><who>42</who><who_name>alice</who_name><is_human>1</is_human><award>2</award>
+            <when>2024-06-03T00:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-04T00:00:00Z'
+    )
+    link = xml.at_xpath('//tbody/tr/td[2]/span/a')
+    assert_equal('@alice', link.text)
+    assert_equal('https://github.com/alice', link['href'])
+  end
+
   def test_keeps_owed_rows_by_id_after_a_login_change_without_recent_awards
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -110,6 +128,11 @@ class TestAwards < Minitest::Test
     rows = xml.xpath('//table[@id="awards"]/tbody/tr[not(contains(@class, "sub"))]')
     assert_equal(2, rows.size, xml)
     assert_equal([40, 60], rows.map { |row| row.at_xpath('./td[last()]').text.to_i }.sort, xml)
+    rows.each do |row|
+      details = toggled_rows(xml, row.at_xpath('./td[2]/a[@onclick]'))
+      assert_equal(1, details.size, xml)
+      assert_equal(row.at_xpath('./td[last()]').text.strip, details.first.at_xpath('./td/a | ./td/span').text.strip)
+    end
   end
 
   def test_keeps_reconciliations_separate_when_only_one_user_has_an_id
@@ -656,8 +679,7 @@ class TestAwards < Minitest::Test
     { 'alice' => 2, 'bob' => 1 }.each do |name, count|
       link = xml.xpath("//tbody/tr[td[2][starts-with(normalize-space(.), '@#{name} (')]]/td[2]/a[@onclick]")
       assert_equal(1, link.size, xml)
-      assert_equal("$('.p_#{name}').toggle(); return false;", link.first['onclick'], xml)
-      assert_equal(count, xml.xpath("//tbody/tr[contains(concat(' ', @class, ' '), ' p_#{name} ')]").size, xml)
+      assert_equal(count, toggled_rows(xml, link.first).size, xml)
     end
   end
 
@@ -671,8 +693,7 @@ class TestAwards < Minitest::Test
       'today' => '2026-10-16T12:00:00Z'
     )
     link = xml.xpath("//tbody/tr[td[2][starts-with(normalize-space(.), '@alice (')]]/td[2]/a[@onclick]").first
-    assert_equal("$('.p_alice').toggle(); return false;", link['onclick'], xml)
-    rows = xml.xpath("//tbody/tr[contains(concat(' ', @class, ' '), ' p_alice ')]")
+    rows = toggled_rows(xml, link)
     assert_equal(2, rows.size, xml)
     assert_includes(rows.map { |tr| tr.xpath('td[2]').text.strip }, 'Payouts:', xml)
     assert_equal(['display: none;'] * 2, rows.map { |tr| tr['style'] }, xml)
@@ -919,6 +940,20 @@ class TestAwards < Minitest::Test
     assert_equal('lazy', img['loading'], xml)
   end
 
+  def test_shows_the_newest_login_when_awards_are_stored_out_of_order
+    facts = [%w[new-login 2024-06-01], %w[old-login 2024-05-30]].map do |login, date|
+      "<f><who>42</who><who_name>#{login}</who_name><award>5</award>" \
+        "<is_human>1</is_human><when>#{date}T00:00:00Z</when></f>"
+    end.join
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>", "<fb>#{facts}</fb>",
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    link = xml.at_xpath('//table[@id="awards"]/tbody/tr/td/span/a')
+    assert_equal('@new-login', link.text)
+    assert_equal('https://github.com/new-login', link['href'])
+  end
+
   def test_keeps_who_name_when_last_fact_in_group_lacks_it
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -937,5 +972,13 @@ class TestAwards < Minitest::Test
     assert_equal('https://github.com/alice.png?size=64', img['src'], xml)
     assert_equal('@alice', img['alt'], xml)
     assert_equal('@alice', xml.at_xpath('//td//a[@href="https://github.com/alice" and text()="@alice"]').text, xml)
+  end
+
+  private
+
+  def toggled_rows(xml, link)
+    selector = link['onclick'][/\A\$\('(\.[\w-]+)'\)\.toggle\(\); return false;\z/, 1]
+    refute_nil(selector, xml)
+    xml.css(selector)
   end
 end

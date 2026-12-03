@@ -20,6 +20,19 @@ class TestAddBylawsHtml < Minitest::Test
     assert_equal(1, bylaws(fb), fb.to_json)
   end
 
+  def test_renders_award_formulas_with_indented_operators
+    fb = Factbase.new
+    policy = fb.insert
+    policy.what = 'pmp'
+    policy.area = 'hr'
+    policy.first_bonus = "  (award (give 10 'first'))"
+    policy.second_bonus = "(\n  award (give 20 'second'))"
+    load_it('add-bylaws-html', fb)
+    assert_equal(1, bylaws(fb), fb.to_json)
+    assert_includes(html(fb), '<strong>10</strong>', fb.to_json)
+    assert_includes(html(fb), '<strong>20</strong>', fb.to_json)
+  end
+
   def test_keeps_underscores_inside_a_word_of_a_bylaw
     {
       'Penalty for max_hoc_value' => 'max_hoc_value',

@@ -26,6 +26,35 @@ class TestNormalizeMetrics < Minitest::Test
     assert_in_delta(1.0, f['n_average_issue_lifetime'].first, 0.0001, fb.to_json)
   end
 
+  def test_removes_normalized_samples_when_averages_arrive
+    values = [10, 20]
+    %w[quantity-of-deliverables quality-of-service].each do |what|
+      fb = Factbase.new
+      facts =
+        values.each_with_index.map do |value, day|
+          fact = fb.insert
+          fact._id = day + 1
+          fact.what = what
+          fact.when = Time.utc(2026, 10, day + 1)
+          fact.some_issue_lifetime = value
+          fact.some_review_lifetime = value
+          fact
+        end
+      load_it('normalize-metrics', fb)
+      assert_equal([[0.0], [1.0]], facts.map { |f| f['n_some_issue_lifetime'] })
+      facts.each { |f| f.average_issue_lifetime = f.some_issue_lifetime }
+      load_it('normalize-metrics', fb)
+      facts = fb.query('(always)').each.sort_by(&:_id)
+      facts.each { |f| assert_nil(f['n_some_issue_lifetime'], fb.to_json) }
+      assert_equal([[0.0], [1.0]], facts.map { |f| f['n_average_issue_lifetime'] })
+      assert_equal([[0.0], [1.0]], facts.map { |f| f['n_some_review_lifetime'] })
+      assert_equal([[10], [20]], facts.map { |f| f['some_issue_lifetime'] })
+      load_it('normalize-metrics', fb)
+      facts = fb.query('(always)').each.sort_by(&:_id)
+      facts.each { |f| assert_nil(f['n_some_issue_lifetime'], fb.to_json) }
+    end
+  end
+
   def test_keeps_zero_for_equal_values_beyond_float_range
     fb = Factbase.new
     2.times do |day|
@@ -48,6 +77,26 @@ class TestNormalizeMetrics < Minitest::Test
     end
     load_it('normalize-metrics', fb)
     assert_equal([0.0, 0.0], fb.query('(always)').each.map { |f| f['n_some_issue_lifetime'].first })
+  end
+
+  def test_uses_raw_samples_when_the_reported_average_is_unusable
+    fb = Factbase.new
+    facts =
+      [Float::NAN, 'unknown', 20].map.with_index do |average, day|
+        sample = fb.insert
+        sample.what = 'quality-of-service'
+        sample.when = Time.utc(2024, 1, day + 1)
+        sample.average_issue_lifetime = average
+        sample.some_issue_lifetime = 10 * (day + 1)
+        sample
+      end
+    load_it('normalize-metrics', fb)
+    assert_equal([0.0], facts[0]['n_some_issue_lifetime'])
+    assert_equal([1.0], facts[1]['n_some_issue_lifetime'])
+    assert_nil(facts[0]['n_average_issue_lifetime'])
+    assert_nil(facts[1]['n_average_issue_lifetime'])
+    assert_nil(facts[2]['n_some_issue_lifetime'])
+    assert_equal([0.0], facts[2]['n_average_issue_lifetime'])
   end
 
   def test_skips_non_finite_and_non_numeric_metric_values
