@@ -27,6 +27,39 @@ class TestQoRender < Minitest::Test
     refute(rendered({ labels: [] }, 'configuration.options.maintainAspectRatio'))
   end
 
+  def test_keeps_the_line_selector_and_legend_visibility_in_sync
+    script = [
+      'const canvas = { parentNode: { style: {} } };',
+      'const options = [];',
+      'const select = { selectedIndex: 0, add: (o) => options.push(o.textContent) };',
+      'const checkbox = {};',
+      'for (const el of [select, checkbox]) { el.addEventListener = (name, fn) => { el[name] = fn; }; }',
+      'const controls = { hidden: true, querySelector: (q) => ({ select, input: checkbox })[q] };',
+      'global.document = { getElementById: (id) => ({ qos: canvas, "qos-lines": controls })[id],',
+      '  createElement: () => ({}) };',
+      'let chart;',
+      'global.Chart = class {',
+      '  constructor(_canvas, config) {',
+      '    chart = this; this.shown = config.data.datasets.map(d => !d.hidden);',
+      '    this.plugins = config.plugins || []; this.plugins.forEach(p => p.afterInit(this)); this.update();',
+      '  }',
+      '  isDatasetVisible(i) { return this.shown[i]; }',
+      '  setDatasetVisibility(i, visible) { this.shown[i] = visible; }',
+      '  update() { this.plugins.forEach(p => p.afterUpdate(this)); }',
+      '};',
+      File.read(File.join(__dir__, '../../js/qo-section.js')),
+      'qo_render("qos", { datasets: [{ label: "Composite" }, { label: "Build MTTR", hidden: true }] });',
+      'const result = [options, controls.hidden, checkbox.checked];',
+      'select.selectedIndex = 1; select.change?.(); result.push(checkbox.checked);',
+      'checkbox.checked = true; checkbox.change?.(); result.push(chart.shown.slice());',
+      'chart.setDatasetVisibility(1, false); chart.update(); result.push(checkbox.checked);',
+      'process.stdout.write(JSON.stringify(result));'
+    ].join("\n")
+    out, status = Open3.capture2('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    assert_equal([['Composite', 'Build MTTR'], false, true, false, [true, true], false], JSON.parse(out))
+  end
+
   private
 
   def title(data, item)
