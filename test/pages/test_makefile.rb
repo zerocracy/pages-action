@@ -141,6 +141,26 @@ class TestMakefile < Minitest::Test
     end
   end
 
+  def test_rebuilds_the_docker_image_after_a_ruby_helper_changes
+    Dir.mktmpdir do |dir|
+      FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
+      FileUtils.mkdir_p(%w[makes target].map { |path| File.join(dir, path) })
+      %w[
+        Dockerfile entry.sh makes/write-summary.rb Gemfile Gemfile.lock html-minifier-config.json
+        eslint.config.js .stylelintrc.json
+      ].each do |file|
+        File.write(File.join(dir, file), '')
+        File.utime(Time.now - 100, Time.now - 100, File.join(dir, file))
+      end
+      File.utime(Time.now - 100, Time.now - 100, File.join(dir, 'Makefile'))
+      File.write(File.join(dir, 'target/docker-image.txt'), 'x')
+      File.utime(Time.now - 50, Time.now - 50, File.join(dir, 'target/docker-image.txt'))
+      assert(system('make', '-C', dir, '-q', 'target/docker-image.txt', out: File::NULL, err: File::NULL), 'unchanged')
+      File.utime(Time.now, Time.now, File.join(dir, 'makes/write-summary.rb'))
+      refute(system('make', '-C', dir, '-q', 'target/docker-image.txt', out: File::NULL, err: File::NULL))
+    end
+  end
+
   def test_lints_the_scripts_again_after_the_eslint_configuration_changes
     Dir.mktmpdir do |dir|
       FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
