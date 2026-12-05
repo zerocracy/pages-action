@@ -6,7 +6,8 @@
 require 'fbe/fb'
 require 'fbe/octo'
 
-ids = Fbe.fb.query('(exists repository)').each.flat_map { |f| f['repository'] }.uniq
+github = '(or (absent where) (and (eq where "github") (not (lt where "github")) (not (gt where "github"))))'
+ids = Fbe.fb.query("(and (exists repository) #{github})").each.flat_map { |f| f['repository'] }.uniq
 return if ids.empty?
 
 repos =
@@ -23,7 +24,7 @@ repos =
   end
 
 repos.each do |id, json|
-  Fbe.fb.query("(and (eq what \"repo-details\") (eq repository #{id.inspect}))").delete!
+  Fbe.fb.query("(and (eq what \"repo-details\") (eq repository #{id.inspect}) #{github})").delete!
   next if json[:private]
   d = Fbe.fb.insert
   d.what = 'repo-details'

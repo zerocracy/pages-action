@@ -10,18 +10,27 @@
     <xsl:sequence select="concat($n, ' ', $noun, if (string($n) = '1') then '' else 's')"/>
   </xsl:function>
   <xsl:template match="/" mode="repositories">
-    <xsl:if test="/fb/f[what='repo-details']">
+    <xsl:variable name="repos" select="/fb/f[what='repo-details']"/>
+    <xsl:if test="$repos">
       <div class="repositories">
         <h2>
           <xsl:text>Repositories where the work is happening</xsl:text>
         </h2>
         <ul>
-          <xsl:for-each select="/fb/f[what='repo-details']">
+          <xsl:for-each select="$repos">
             <xsl:sort select="lower-case(repository_name)"/>
+            <xsl:variable name="github" select="every $source in (where/v, where[not(v)]) satisfies $source='github'"/>
             <li>
-              <a href="https://github.com/{repository_name}">
-                <xsl:value-of select="repository_name"/>
-              </a>
+              <xsl:choose>
+                <xsl:when test="$github">
+                  <a href="https://github.com/{repository_name}">
+                    <xsl:value-of select="repository_name"/>
+                  </a>
+                </xsl:when>
+                <xsl:otherwise>
+                  <xsl:value-of select="repository_name"/>
+                </xsl:otherwise>
+              </xsl:choose>
               <xsl:if test="description != ''">
                 <xsl:text> </xsl:text>
                 <xsl:value-of select="description"/>
@@ -38,7 +47,7 @@
                 </xsl:if>
                 <xsl:if test="normalize-space(open_issues) != ''">
                   <xsl:variable name="noun" select="if (string(open_issues) = '1') then 'issue or pull request' else 'issues and pull requests'"/>
-                  <xsl:sequence select="concat(open_issues, ' open ', $noun)"/>
+                  <xsl:sequence select="if ($github) then concat(open_issues, ' open ', $noun) else z:counted(open_issues, 'open issue')"/>
                 </xsl:if>
               </xsl:variable>
               <xsl:if test="exists($figures) or normalize-space(updated_at) != ''">
