@@ -374,6 +374,23 @@ class TestVitals < Minitest::Test
     end
   end
 
+  def test_counts_awards_without_an_id_by_login_in_the_page_descriptions
+    facts = ['', '', '<who>42</who>'].map do |id|
+      "<f>#{id}<who_name>shared-login</who_name><is_human>1</is_human>" \
+        '<when>2024-09-01T00:00:00Z</when><award>5</award></f>'
+    end.join
+    xml = xslt(
+      '<xsl:apply-imports/>', "<fb>#{facts}</fb>",
+      'today' => '2024-09-26T04:04:04Z', 'name' => 'test', 'logo' => 'x', 'url' => 'https://example.com',
+      'version' => '0.0.1', 'latest-version' => '0.0.1', 'fbe' => '0.0.50', 'adless' => 'false',
+      'css-links' => '', 'js-links' => '', 'css' => '', 'js' => ''
+    )
+    assert_equal(2, xml.xpath('//table[@id="awards"]/tbody/tr[not(contains(@class, "sub"))]').size, xml)
+    %w[@name="description" @property="og:description"].each do |attr|
+      assert_includes(xml.at_xpath("//meta[#{attr}]")['content'], '15 total points earned, 2 contributors.')
+    end
+  end
+
   def test_uses_only_the_supplied_logo_for_an_adless_social_preview
     doc = Nokogiri::HTML(generate_vitals_html(adless: 'true', logo: 'https://example.org/team.svg'))
     assert_equal(['https://example.org/team.svg'], doc.xpath('//head/meta[@property="og:image"]/@content').map(&:value))
