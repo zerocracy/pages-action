@@ -20,9 +20,15 @@ class TestWriteSummary < Minitest::Test
     refute_includes(text, '<a ')
   end
 
+  def test_appends_the_report_after_a_markdown_block_without_a_final_newline
+    previous = "~~~text\nBuild output\n~~~"
+    text = summary_for('', previous)
+    assert_match(/~~~\n+<p>The /, text)
+  end
+
   private
 
-  def summary_for(link)
+  def summary_for(link, previous = "Existing summary\n")
     Dir.mktmpdir do |dir|
       input = File.join(dir, 'report.html')
       output = File.join(dir, 'summary.md')
@@ -30,7 +36,7 @@ class TestWriteSummary < Minitest::Test
         input, '<meta name="description" content="The &quot;project&quot; product: ' \
                "+4.3 average points per task, 13 total points earned.\">#{link}"
       )
-      File.write(output, "Existing summary\n")
+      File.write(output, previous)
       stdout, stderr, status = Open3.capture3(
         RbConfig.ruby, File.expand_path('../makes/write-summary.rb', __dir__), input, output
       )
