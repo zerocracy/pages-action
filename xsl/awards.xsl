@@ -390,7 +390,7 @@
         </span>
         <xsl:text> (</xsl:text>
         <xsl:variable name="c" select="count($facts[(if ($id != '') then who=$id else (not(who) and who_name=$name))]/award)"/>
-        <a href="#" onclick="$('.{$details}').toggle(); return false;">
+        <a href="#" aria-expanded="false" onclick="$('.{$details}').toggle(); this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true'); return false;">
           <xsl:value-of select="$c"/>
           <xsl:text> award</xsl:text>
           <xsl:if test="$c != 1">
