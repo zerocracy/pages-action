@@ -52,11 +52,13 @@ class TestMakefileValidation < Minitest::Test
       }.each do |file, offset|
         File.utime(before + offset, before + offset, File.join(dir, file))
       end
-      File.write("#{dir}/tests/sample.yml", "- xpaths: /html/body/missing\n")
-      File.utime(before + 60, before + 60, "#{dir}/tests/sample.yml")
-      stdout, stderr, status = Open3.capture3(*command)
-      refute_predicate(status, :success?, "Changed XPath was not checked: #{stdout}\n#{stderr}")
-      assert_includes(stderr, 'XPath set is empty')
+      ['/html/body/missing', 'count(/html/body/p) = 2'].each do |xpath|
+        File.write("#{dir}/tests/sample.yml", "- xpaths: #{xpath}\n")
+        File.utime(before + 60, before + 60, "#{dir}/tests/sample.yml")
+        stdout, stderr, status = Open3.capture3(*command)
+        refute_predicate(status, :success?, "Changed XPath was not checked: #{stdout}\n#{stderr}")
+        assert_includes(stderr, xpath)
+      end
     end
   end
 end

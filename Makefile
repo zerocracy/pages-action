@@ -58,7 +58,11 @@ target/html/%.html: target/output/% tests/%.yml
 	cp "$$(dirname "$<")/$${n}/$${n}-badge.svg" "$$(dirname "$@")/$${n}-badge.svg"
 	xpaths=$$( ruby -e 'require "yaml"; YAML.load_file(ARGV[0], permitted_classes: [Time])[0]["xpaths"].split("\n").each { |x| puts x }' "tests/$${n}.yml" )
 	while IFS= read -r xpath; do
-		xmllint --xpath "$${xpath}" "$$(dirname "$<")/$${n}/$${n}-vitals.html" > /dev/null
+		matched=$$(xmllint --xpath "boolean($${xpath})" "$$(dirname "$<")/$${n}/$${n}-vitals.html")
+		if [ "$${matched}" != true ]; then
+			echo "XPath did not match: $${xpath}" >&2
+			exit 1
+		fi
 	done <<< "$${xpaths}"
 	for f in $${n} $${n}-vitals; do
 		result=0
