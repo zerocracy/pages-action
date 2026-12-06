@@ -400,6 +400,14 @@ class TestVitals < Minitest::Test
     end
   end
 
+  def test_exposes_the_discipline_average_when_the_badge_image_cannot_be_seen
+    { 14 => '+14.0', -0.02 => '+0.0', 1200 => '+999.0' }.each do |award, shown|
+      page = Nokogiri::HTML(generate_vitals_html(award:))
+      badge = page.at_css('img[src="test-badge.svg"]')
+      assert_equal("Discipline: #{shown} average points per task", badge['alt'])
+    end
+  end
+
   def test_counts_one_contributor_in_its_description
     assert_match(/ 1 contributor\./, generate_vitals_html[%r{<meta name="description".*?/>}m].to_s)
   end
@@ -491,7 +499,7 @@ class TestVitals < Minitest::Test
 
   private
 
-  def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x')
+  def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', award: 14)
     saxon = File.join(__dir__, '../../target/saxon.jar')
     skip("Saxon not built at #{saxon}") unless File.exist?(saxon)
     Dir.mktmpdir do |dir|
@@ -506,7 +514,7 @@ class TestVitals < Minitest::Test
           </f>
           <f>
             <when>2024-07-01T22:22:22Z</when>
-            <award>14</award>
+            <award>#{award}</award>
             <who>526301</who>
             <where>github</where>
             <who_name>yegor256</who_name>

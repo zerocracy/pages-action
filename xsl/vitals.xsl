@@ -144,6 +144,9 @@
     </xsl:for-each>
   </xsl:template>
   <xsl:template match="/">
+    <xsl:variable name="facts" select="$fb/f[z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P256D')) and z:when(when) &lt;= xs:dateTime($today) and award]"/>
+    <xsl:variable name="count" select="count($facts)" as="xs:integer"/>
+    <xsl:variable name="avg" as="xs:double" select="if ($count = 0) then xs:double('0') else sum($facts/award) div $count"/>
     <xsl:text disable-output-escaping="yes">&lt;!DOCTYPE html&gt;</xsl:text>
     <html lang="en">
       <xsl:attribute name="class">
@@ -153,9 +156,6 @@
         <meta charset="UTF-8"/>
         <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
         <xsl:variable name="description">
-          <xsl:variable name="facts" select="$fb/f[z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P256D')) and z:when(when) &lt;= xs:dateTime($today) and award]"/>
-          <xsl:variable name="count" select="count($facts)" as="xs:integer"/>
-          <xsl:variable name="avg" as="xs:double" select="if ($count = 0) then xs:double('0') else sum($facts/award) div $count"/>
           <xsl:text>The "</xsl:text>
           <xsl:value-of select="$name"/>
           <xsl:text>" product</xsl:text>
@@ -380,7 +380,7 @@
               </p>
             </xsl:if>
             <p>
-              <img src="{$name}-badge.svg" alt="Discipline badge"/>
+              <img src="{$name}-badge.svg" alt="Discipline: {z:badge-label(z:rounded($avg, 10))} average points per task"/>
               <br/>
               <xsl:text>You can use this badge in the </xsl:text>
               <code>README.md</code>
