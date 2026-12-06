@@ -343,6 +343,8 @@ while [[ "${url}" == */ ]]; do
 done
 if [ -z "${url}" ] && { [ -z "${GITHUB_REPOSITORY_OWNER}" ] || [ -z "${GITHUB_REPOSITORY}" ]; }; then
     echo "The 'url' parameter is empty and GITHUB_REPOSITORY is not known, the page will have no absolute links"
+elif [ -z "${url}" ] && [ -n "${GITHUB_SERVER_URL}" ] && [ "${GITHUB_SERVER_URL%/}" != 'https://github.com' ]; then
+    echo "Set the 'url' input to the published Pages address on ${GITHUB_SERVER_URL} to enable absolute links."
 elif [ -z "${url}" ]; then
     url=https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}
     repo=${GITHUB_REPOSITORY#*/}
