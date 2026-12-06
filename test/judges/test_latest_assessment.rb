@@ -30,6 +30,24 @@ class TestLatestAssessment < Minitest::Test
     assert_equal(2, summaries.first.total, fb.to_json)
   end
 
+  def test_uses_a_nonblank_text_value_from_the_latest_assessment
+    fb = Factbase.new
+    earlier = fb.insert
+    earlier.what = 'assessment'
+    earlier.when = Time.parse('2024-07-01T00:00:00Z')
+    earlier.text = 'Previous assessment'
+    latest = fb.insert
+    latest.what = 'assessment'
+    latest.when = Time.parse('2024-07-03T00:00:00Z')
+    latest.text = '   '
+    latest.text = 'Current assessment'
+    load_it('latest-assessment', fb, 'today' => '2024-07-05T00:00:00Z')
+    summary = fb.query('(eq what "latest-assessment")').each.first
+    assert_equal('Current assessment', summary.text)
+    assert_equal(latest.when, summary.when)
+    assert_equal(2, summary.total)
+  end
+
   def test_removes_a_stale_summary_when_no_assessments_remain
     fb = Factbase.new
     stale = fb.insert
