@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
+# SPDX-License-Identifier: MIT
+---
+input:
+  -
+    what: pmp
+    area: hr
+    hr_unsafe: '(award (explain "See [the rules](javascript:alert(1)) here") (give 4 "x"))'
+    hr_safe: '(award (explain "See [docs](https://example.com/rules) here") (give 5 "y"))'
+expected:
+  - /fb[count(f)=2]
+  - /fb/f[what='bylaws' and contains(html, '[the rules](javascript:alert(1))')]
+  - /fb/f[what='bylaws' and not(contains(html, 'href="javascript:'))]
+  - /fb/f[what='bylaws' and contains(html, '<a href="https://example.com/rules">docs</a>')]

@@ -103,7 +103,42 @@ class TestAddBylawsHtml < Minitest::Test
     refute_includes(html(fb), '<strong>20</strong>', fb.to_json)
   end
 
+  def test_refuses_unsafe_link_schemes_in_bylaws
+    [
+      'javascript:alert(1)',
+      'JAVASCRIPT:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'vbscript:msgbox(1)'
+    ].each do |url|
+      rendered = render_explain("See [the rules](#{url}) here")
+      refute_includes(rendered, '<a ', "Unsafe URL scheme must not render as a link: #{url}\n#{rendered}")
+      refute_match(/href=/i, rendered, rendered)
+      assert_includes(rendered, '[the rules]', rendered)
+    end
+  end
+
+  def test_keeps_safe_http_https_and_relative_links_in_bylaws
+    {
+      'https://example.com/rules' => '<a href="https://example.com/rules">rules</a>',
+      'http://example.com/rules' => '<a href="http://example.com/rules">rules</a>',
+      '/docs/rules' => '<a href="/docs/rules">rules</a>'
+    }.each do |url, expected|
+      rendered = render_explain("See [rules](#{url}) here")
+      assert_includes(rendered, expected, "Safe URL must render as a link: #{url}\n#{rendered}")
+    end
+  end
+
   private
+
+  def render_explain(text)
+    fb = Factbase.new
+    f = fb.insert
+    f.what = 'pmp'
+    f.area = 'hr'
+    f.hr_policy = "(award (explain \"#{text}\") (give 4 \"x\"))"
+    load_it('add-bylaws-html', fb)
+    html(fb)
+  end
 
   def html(fb)
     fb.query('(eq what "bylaws")').each.to_a.first.html.to_s
