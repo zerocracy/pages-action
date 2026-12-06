@@ -373,20 +373,29 @@
     <xsl:variable name="details" select="concat('details-', generate-id(.))"/>
     <tr>
       <td class="avatar" title="{$id}">
-        <a href="https://github.com/{$name}">
-          <img src="https://github.com/{$name}.png?size=64" width="64" height="64" alt="@{$name}" loading="lazy"/>
-        </a>
+        <xsl:if test="string($name) != ''">
+          <a href="https://github.com/{$name}">
+            <img src="https://github.com/{$name}.png?size=64" width="64" height="64" alt="@{$name}" loading="lazy"/>
+          </a>
+        </xsl:if>
       </td>
       <td>
         <span class="ff" title="{$id}">
-          <a>
-            <xsl:attribute name="href">
-              <xsl:text>https://github.com/</xsl:text>
-              <xsl:value-of select="$name"/>
-            </xsl:attribute>
-            <xsl:text>@</xsl:text>
-            <xsl:value-of select="$name"/>
-          </a>
+          <xsl:choose>
+            <xsl:when test="string($name) != ''">
+              <a href="https://github.com/{$name}">
+                <xsl:text>@</xsl:text>
+                <xsl:value-of select="$name"/>
+              </a>
+            </xsl:when>
+            <xsl:when test="$id != ''">
+              <xsl:text>Account #</xsl:text>
+              <xsl:value-of select="$id"/>
+            </xsl:when>
+            <xsl:otherwise>
+              <xsl:text>Unknown contributor</xsl:text>
+            </xsl:otherwise>
+          </xsl:choose>
         </span>
         <xsl:text> (</xsl:text>
         <xsl:variable name="c" select="count($facts[(if ($id != '') then who=$id else (not(who) and who_name=$name))]/award)"/>
