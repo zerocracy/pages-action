@@ -6,7 +6,13 @@
 require 'fbe/fb'
 require 'fbe/octo'
 
-ids = Fbe.fb.query('(exists repository)').each.flat_map { |f| f['repository'] }.uniq
+sources = Fbe.fb.query('(and (exists repository) (not (eq what "repo-details")))')
+ids = sources.each.flat_map { |fact| fact['repository'] }.to_set
+cached = Fbe.fb.query('(and (eq what "repo-details") (exists repository))').each.to_a
+cached.each do |fact|
+  next if fact['repository'].any? { |id| ids.include?(id) }
+  Fbe.fb.query("(eq _id #{fact._id})").delete!
+end
 return if ids.empty?
 
 repos =

@@ -21,6 +21,24 @@ class TestCopyRepoNames < Minitest::Test
     assert_equal([12_345, 67_890], ids.sort)
   end
 
+  def test_removes_cached_details_after_the_last_source_reference_disappears
+    fb = Factbase.new
+    [12_345, 67_890].each do |id|
+      award = fb.insert
+      award.what = 'award'
+      award.repository = id
+    end
+    load_it('copy-repo-names', fb, 'testing' => true)
+    details = -> { fb.query('(eq what "repo-details")').each.map(&:repository).sort }
+    assert_equal([12_345, 67_890], details.call)
+    fb.query('(and (eq what "award") (eq repository 12345))').delete!
+    load_it('copy-repo-names', fb, 'testing' => true)
+    assert_equal([67_890], details.call)
+    fb.query('(eq what "award")').delete!
+    load_it('copy-repo-names', fb, 'testing' => true)
+    assert_empty(details.call)
+  end
+
   def test_refreshes_existing_repository_details
     fb = Factbase.new
     award = fb.insert
