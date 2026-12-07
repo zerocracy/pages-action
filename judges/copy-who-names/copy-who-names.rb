@@ -9,6 +9,8 @@ names =
   Fbe.fb.query(
     '(and
       (eq what "who-has-name")
+      (not (eq stale "who"))
+      (absent tombstone)
       (exists who)
       (exists name))'
   ).each.to_a.reject { |f| f.name.to_s.strip.empty? }.sort_by do |f|
