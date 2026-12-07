@@ -95,6 +95,15 @@ class TestVitals < Minitest::Test
     assert_equal('56', xml.xpath('/r/text()').to_s, xml)
   end
 
+  def test_offers_badge_markdown_as_a_named_button
+    doc = Nokogiri::HTML(generate_vitals_html)
+    button = doc.at_css('footer button.copy[type="button"]')
+    refute_nil(button, 'The clipboard action must be a button in the footer')
+    assert_equal('Copy badge Markdown', button.text.strip)
+    markdown = '[![discipline](https://example.com/test-badge.svg)](https://example.com/test-vitals.html)'
+    assert_equal(markdown, button['data-text'])
+  end
+
   def test_links_only_published_reports_to_their_canonical_url
     { 'https://example.org/reports' => ['https://example.org/reports/test-vitals.html'], '' => [] }.each do |url, links|
       doc = xslt(
