@@ -18,6 +18,9 @@ class TestVitals < Minitest::Test
       v = W3CValidators::NuValidator.new.validate_text(html)
       errors = v.errors.map { |e| "  Line #{e.line}: #{e.message.strip}" }.join("\n")
       assert_empty(v.errors, "W3C validation errors:\n#{errors}\n\nHTML:\n#{html}")
+    rescue Net::HTTPFatalError => e
+      raise unless e.response.code == '503'
+      skip('W3C validator unavailable')
     rescue Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
            SocketError, Net::OpenTimeout, Net::ReadTimeout,
            W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
