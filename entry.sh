@@ -52,9 +52,17 @@ if [ -z "${JUDGES}" ]; then
     export BUNDLE_GEMFILE
     JUDGES='bundle exec judges'
 fi
+if [[ "${JUDGES}" == */* && -f "${JUDGES}" ]]; then
+    judges_command=("${JUDGES}")
+    if [[ "${JUDGES}" != /* ]]; then
+        judges_command=("${PWD}/${JUDGES}")
+    fi
+else
+    read -r -a judges_command <<< "${JUDGES//$'\n'/ }"
+fi
 echo "The 'judges' gem will be started as: '${JUDGES}'"
 
-${JUDGES} --version
+"${judges_command[@]}" --version
 
 if [ -z "${GITHUB_WORKSPACE}" ]; then
     echo 'Probably you are running this script not from GitHub Actions.'
@@ -143,7 +151,7 @@ trap cleanup EXIT
 # it to stop before cleaning up and exiting with the status of that signal.
 child=''
 run_judges() {
-    ${JUDGES} "$@" &
+    "${judges_command[@]}" "$@" &
     child=$!
     wait "${child}"
     child=''
