@@ -470,6 +470,21 @@
     <xsl:for-each select="$facts[(if ($id != '') then who=$id else (not(who) and who_name=$name))]">
       <xsl:sort select="z:when(when)"/>
       <xsl:variable name="fact" select="."/>
+      <xsl:variable name="moment" select="z:when($fact/when)"/>
+      <xsl:variable name="points" as="element()">
+        <xsl:choose>
+          <xsl:when test="$fact/href and starts-with($fact/href, 'https://github.com/')">
+            <a href="{$fact/href}">
+              <xsl:copy-of select="z:award($fact/award)"/>
+            </a>
+          </xsl:when>
+          <xsl:otherwise>
+            <span title="The award hasn't been published yet">
+              <xsl:copy-of select="z:award($fact/award)"/>
+            </span>
+          </xsl:otherwise>
+        </xsl:choose>
+      </xsl:variable>
       <tr class="sub tablesorter-childRow p-table p_{$name} {$details}" style="display: none;">
         <td>
           <!-- Avatar -->
@@ -482,22 +497,8 @@
           <xsl:variable name="week" select="."/>
           <td class="ff right">
             <xsl:choose>
-              <xsl:when test="z:in-week(z:when($fact/when), $week)">
-                <xsl:choose>
-                  <xsl:when test="$fact/href and starts-with($fact/href, 'https://github.com/')">
-                    <a>
-                      <xsl:attribute name="href">
-                        <xsl:value-of select="$fact/href"/>
-                      </xsl:attribute>
-                      <xsl:copy-of select="z:award($fact/award)"/>
-                    </a>
-                  </xsl:when>
-                  <xsl:otherwise>
-                    <span title="The award hasn't been published yet">
-                      <xsl:copy-of select="z:award($fact/award)"/>
-                    </span>
-                  </xsl:otherwise>
-                </xsl:choose>
+              <xsl:when test="z:in-week($moment, $week)">
+                <xsl:copy-of select="$points"/>
               </xsl:when>
               <xsl:otherwise>
                 <!-- Empty -->
@@ -506,9 +507,16 @@
             </xsl:choose>
           </td>
         </xsl:for-each>
-        <td>
+        <td class="ff right">
           <!-- Run -->
-          <xsl:text> </xsl:text>
+          <xsl:choose>
+            <xsl:when test="$moment lt xs:dateTime(z:monday(1))">
+              <xsl:copy-of select="$points"/>
+            </xsl:when>
+            <xsl:otherwise>
+              <xsl:text> </xsl:text>
+            </xsl:otherwise>
+          </xsl:choose>
         </td>
         <xsl:if test="$fb/f[what='reconciliation']">
           <td>
