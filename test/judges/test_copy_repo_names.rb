@@ -21,6 +21,58 @@ class TestCopyRepoNames < Minitest::Test
     assert_equal([12_345, 67_890], ids.sort)
   end
 
+  def test_keeps_the_origin_of_a_repository_when_the_fetched_metadata_is_identical
+    fb = Factbase.new
+    fb.insert.repository = 12_345
+    details = fb.query('(and (eq what "repo-details") (eq where "github"))')
+    payload = {
+      full_name: 'yegor256/test', description: 'sample', stargazers_count: 1, forks_count: 2,
+      language: 'Ruby', open_issues_count: 3, updated_at: Time.utc(2024, 1, 1)
+    }
+    client = Object.new
+    calls = []
+    client.define_singleton_method(:repository) do |id|
+      calls << id
+      payload
+    end
+    orig = Fbe.method(:octo)
+    Fbe.define_singleton_method(:octo) { client }
+    load_it('copy-repo-names', fb, 'job_id' => '41')
+    original = details.each.first
+    origin = [original._id, original._time, original._job]
+    assert_equal(41, original._job)
+    foreign = fb.insert
+    foreign.what = 'repo-details'
+    foreign.where = 'gitlab'
+    foreign.repository = 12_345
+    foreign.repository_name = 'other/service'
+    foreign._job = 19
+    elsewhere = fb.insert
+    elsewhere.where = 'gitlab'
+    elsewhere.repository = 98_765
+    load_it('copy-repo-names', fb, 'job_id' => '42')
+    external = fb.query('(and (eq what "repo-details") (eq where "gitlab"))')
+    assert_equal(['other/service'], external.each.map(&:repository_name))
+    assert_equal([origin], details.each.map { |f| [f._id, f._time, f._job] })
+    duplicate = fb.insert
+    duplicate.what = 'repo-details'
+    duplicate.repository = 12_345
+    duplicate.repository_name = 'old/copy'
+    load_it('copy-repo-names', fb, 'job_id' => '43')
+    assert_equal(['yegor256/test'], details.each.map(&:repository_name))
+    assert_empty(fb.query('(and (eq what "repo-details") (absent where))').each.to_a)
+    payload[:stargazers_count] = 9
+    load_it('copy-repo-names', fb, 'job_id' => '44')
+    assert_equal([[44, 9]], details.each.map { |f| [f._job, f.stars] })
+    payload[:private] = true
+    load_it('copy-repo-names', fb, 'job_id' => '45')
+    assert_empty(details.each.to_a)
+    assert_equal([['other/service', 19]], external.each.map { |f| [f.repository_name, f._job] })
+    assert_equal([12_345] * 5, calls)
+  ensure
+    Fbe.define_singleton_method(:octo, orig)
+  end
+
   def test_refreshes_existing_repository_details
     fb = Factbase.new
     award = fb.insert

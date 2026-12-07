@@ -6,7 +6,8 @@
 require 'fbe/fb'
 require 'fbe/octo'
 
-ids = Fbe.fb.query('(exists repository)').each.flat_map { |f| f['repository'] }.uniq
+github = '(or (absent where) (and (eq where "github") (not (lt where "github")) (not (gt where "github"))))'
+ids = Fbe.fb.query("(and (exists repository) #{github})").each.flat_map { |f| f['repository'] }.uniq
 return if ids.empty?
 
 repos =
@@ -23,17 +24,20 @@ repos =
   end
 
 repos.each do |id, json|
-  Fbe.fb.query("(and (eq what \"repo-details\") (eq repository #{id.inspect}))").delete!
-  next if json[:private]
+  details = Fbe.fb.query("(and (eq what \"repo-details\") (eq repository #{id.inspect}) #{github})")
+  if json[:private]
+    details.delete!
+    next
+  end
+  fields = {
+    'where' => 'github', 'repository' => id, 'repository_name' => json[:full_name],
+    'description' => json[:description].to_s, 'stars' => json[:stargazers_count], 'forks' => json[:forks_count],
+    'language' => json[:language].to_s, 'open_issues' => json[:open_issues_count], 'updated_at' => json[:updated_at]
+  }
+  current = details.each.to_a
+  next if current.one? && fields.all? { |key, value| current.first[key] == [value] }
+  details.delete!
   d = Fbe.fb.insert
   d.what = 'repo-details'
-  d.where = 'github'
-  d.repository = id
-  d.repository_name = json[:full_name]
-  d.description = json[:description].to_s
-  d.stars = json[:stargazers_count]
-  d.forks = json[:forks_count]
-  d.language = json[:language].to_s
-  d.open_issues = json[:open_issues_count]
-  d.updated_at = json[:updated_at]
+  fields.each { |key, value| d.send(:"#{key}=", value) }
 end
