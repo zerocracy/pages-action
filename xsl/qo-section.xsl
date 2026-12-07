@@ -73,12 +73,16 @@
             <xsl:text> Visible</xsl:text>
           </label>
         </details>
+        <xsl:variable name="ordered" as="element(f)*">
+          <xsl:perform-sort select="$facts/f">
+            <xsl:sort select="z:when(when)"/>
+          </xsl:perform-sort>
+        </xsl:variable>
         <xsl:variable name="js-content">
           <xsl:text>$(function(){qo_render('</xsl:text>
           <xsl:value-of select="$what"/>
           <xsl:text>',{labels:[</xsl:text>
-          <xsl:for-each select="$facts/f">
-            <xsl:sort select="z:when(when)" order="ascending"/>
+          <xsl:for-each select="$ordered">
             <xsl:if test="position() &gt; 1">
               <xsl:text>,</xsl:text>
             </xsl:if>
@@ -87,8 +91,7 @@
             <xsl:text>'</xsl:text>
           </xsl:for-each>
           <xsl:text>],fullDates:[</xsl:text>
-          <xsl:for-each select="$facts/f">
-            <xsl:sort select="z:when(when)" order="ascending"/>
+          <xsl:for-each select="$ordered">
             <xsl:if test="position() &gt; 1">
               <xsl:text>,</xsl:text>
             </xsl:if>
@@ -125,8 +128,7 @@
               <xsl:text>,hidden:true</xsl:text>
             </xsl:if>
             <xsl:text>,data:[</xsl:text>
-            <xsl:for-each select="$facts/f">
-              <xsl:sort select="z:when(when)" order="ascending"/>
+            <xsl:for-each select="$ordered">
               <xsl:if test="position() &gt; 1">
                 <xsl:text>,</xsl:text>
               </xsl:if>
