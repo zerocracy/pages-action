@@ -8,6 +8,11 @@ require 'open3'
 require_relative '../test__helper'
 
 class TestQoRender < Minitest::Test
+  def test_disables_chart_animation_when_the_reader_prefers_reduced_motion
+    refute(rendered({}, 'configuration.options.animation ?? "default"', reduced_motion: true))
+    assert_equal('default', rendered({}, 'configuration.options.animation ?? "default"', reduced_motion: false))
+  end
+
   def test_uses_the_full_date_for_the_hovered_point
     data = { labels: ['1/2', '2/3'], fullDates: ['2 JAN 2026', '3 FEB 2026'] }
     assert_equal('3 FEB 2026', title(data, { dataIndex: 1, label: '2/3' }))
@@ -66,10 +71,12 @@ class TestQoRender < Minitest::Test
     rendered(data, "configuration.options.plugins.tooltip.callbacks.title([#{item.to_json}])")
   end
 
-  def rendered(data, expression)
+  def rendered(data, expression, reduced_motion: false)
     script = [
       'const canvas = { style: {}, parentNode: { style: {} } };',
       "global.document = { getElementById: (id) => id === 'chart' ? canvas : null };",
+      "const reduced = #{reduced_motion};",
+      "global.matchMedia = (query) => ({ matches: reduced && query === '(prefers-reduced-motion: reduce)' });",
       'let configuration;',
       'global.Chart = class { constructor(_context, config) { configuration = config; } };',
       File.read(File.join(__dir__, '../../js/qo-section.js')),
