@@ -72,6 +72,20 @@
             <input type="checkbox"/>
             <xsl:text> Visible</xsl:text>
           </label>
+          <table>
+            <caption>
+              <xsl:text>Chart values</xsl:text>
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Week</th>
+                <th scope="col">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <xsl:text> </xsl:text>
+            </tbody>
+          </table>
         </details>
         <xsl:variable name="js-content">
           <xsl:text>$(function(){qo_render('</xsl:text>
