@@ -11,6 +11,55 @@ require 'qbash'
 require_relative '../test__helper'
 
 class TestAwards < Minitest::Test
+  def test_keeps_award_recipients_with_the_same_numeric_id_on_different_providers_separate
+    facts = <<~XML
+      <fb>
+        <f><what>who-has-name</what><where>github</where><who>42</who><name>alice</name>
+          <when>2024-06-01T00:00:00Z</when></f>
+        <f><what>who-has-name</what><where>gitlab</where><who>42</who><name>shared</name>
+          <when>2024-06-02T00:00:00Z</when></f>
+        <f><what>who-has-name</what><where>bitbucket</where><who>42</who><name>shared</name>
+          <when>2024-06-02T00:00:00Z</when></f>
+        <f><where><v>github</v><v>gitlab</v></where><who>42</who><is_human>1</is_human>
+          <when>2024-06-04T00:00:00Z</when><award>10</award></f>
+        <f><where>gitlab</where><who>42</who><is_human>1</is_human><when>2024-06-04T00:00:00Z</when><award>20</award></f>
+        <f><where>bitbucket</where><who>42</who><is_human>1</is_human><when>2024-06-04T00:00:00Z</when><award>10</award></f>
+        <f><where>gitlab</where><who>91</who><is_human>1</is_human><when>2024-06-04T00:00:00Z</when><award>1</award></f>
+        <f><where>bitbucket</where><who>91</who><is_human>1</is_human><when>2024-06-04T00:00:00Z</when><award>2</award></f>
+        <f><what>reconciliation</what><where>github</where><who>42</who><when>2024-06-05T00:00:00Z</when>
+          <since>2024-06-01T00:00:00Z</since><awarded>10</awarded><payout>6</payout><balance>4</balance></f>
+        <f><what>reconciliation</what><where>gitlab</where><who>42</who><when>2024-06-05T00:00:00Z</when>
+          <since>2024-06-01T00:00:00Z</since><awarded>20</awarded><payout>15</payout><balance>5</balance></f>
+      </fb>
+    XML
+    xml = xslt(
+      '<xsl:apply-imports/>', facts,
+      'today' => '2024-06-06T00:00:00Z', 'name' => 'test', 'logo' => '', 'url' => '', 'version' => '1',
+      'latest-version' => '1', 'fbe' => '1', 'adless' => 'true', 'css' => '', 'js' => '',
+      'css-links' => '', 'js-links' => ''
+    )
+    rows =
+      xml.xpath('//table[@id="awards"]/tbody/tr[not(@class)]').to_h do |row|
+        [row.at_xpath('td[2]/span').text.strip, row]
+      end
+    labels = ['#91 (bitbucket)', '#91 (gitlab)', '@alice', '@shared (bitbucket)', '@shared (gitlab)']
+    assert_equal(labels, rows.keys.sort)
+    balances =
+      rows.transform_values do |row|
+        row.xpath('td[position() > last()-2]').map { |cell| cell.text.strip.sub('+', '') }
+      end
+    assert_equal(%w[10 4], balances['@alice'])
+    assert_equal(%w[20 5], balances['@shared (gitlab)'])
+    assert_equal(['10', ''], balances['@shared (bitbucket)'])
+    assert_equal(['1', ''], balances['#91 (gitlab)'])
+    assert_equal(['2', ''], balances['#91 (bitbucket)'])
+    assert_equal('https://github.com/alice', rows['@alice'].at_xpath('td[@class="avatar"]/a')['href'])
+    rows.except('@alice').each_value do |row|
+      assert_empty(row.xpath('td[@class="avatar"]/* | td[2]/span/a'))
+    end
+    assert_includes(xml.at_css('meta[name="description"]')['content'], '5 contributors')
+  end
+
   def test_uses_the_first_nonblank_value_of_an_identity_name
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
