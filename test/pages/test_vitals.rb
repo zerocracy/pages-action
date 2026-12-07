@@ -354,6 +354,22 @@ class TestVitals < Minitest::Test
     refute_match(/zerocracy/i, html[%r{<meta name="description".*?/>}m].to_s, html)
   end
 
+  def test_renders_the_body_as_html_with_an_empty_embedded_stylesheet
+    ['', 'body { color: green; }'].each do |css|
+      xml = xslt(
+        '<xsl:apply-imports/>', '<fb/>',
+        'today' => '2024-09-26T04:04:04Z', 'name' => 'Sample project', 'logo' => '', 'url' => '',
+        'version' => '0.7.0', 'latest-version' => '0.7.0', 'fbe' => '1', 'adless' => 'true',
+        'css-links' => '', 'js-links' => '', 'css' => css, 'js' => ''
+      )
+      page = Nokogiri::HTML5(xml.to_xml)
+      header = page.at_css('body header')
+      refute_nil(header, "The body disappeared with CSS #{css.inspect}")
+      assert_includes(header.text, 'Sample project')
+      assert_equal(css.empty? ? [] : [css], page.css('head > style').map(&:text))
+    end
+  end
+
   def test_counts_the_contributors_in_the_description_by_who
     {
       '<who>1</who></f><f><when>2024-09-01T00:00:00Z</when><award>5</award><who>2</who>' => '2 contributors',
