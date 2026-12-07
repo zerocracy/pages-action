@@ -380,6 +380,13 @@ class TestVitals < Minitest::Test
     assert_empty(doc.xpath('//head/meta[starts-with(@property, "og:image:")]'))
   end
 
+  def test_exposes_the_page_header_main_report_and_footer_as_landmarks
+    doc = Nokogiri::HTML(generate_vitals_html)
+    assert_equal(1, doc.css('[role="main"]').size)
+    assert_equal(%w[header article footer], doc.css('body > div > *').map(&:name))
+    assert(doc.at_css('[role="main"] h2'), 'the report sections must be in the main landmark')
+  end
+
   def test_omits_the_social_preview_when_an_adless_page_has_no_logo
     doc = Nokogiri::HTML(generate_vitals_html(adless: 'true', logo: ''))
     assert_empty(doc.xpath('//head/meta[starts-with(@property, "og:image")]'))
