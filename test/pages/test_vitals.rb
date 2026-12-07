@@ -26,6 +26,15 @@ class TestVitals < Minitest::Test
     end
   end
 
+  def test_copy_control_has_a_live_region_for_its_confirmation
+    doc = Nokogiri::HTML(generate_vitals_html)
+    control = doc.at_css('.copy')
+    refute_nil(control)
+    region = control.parent.at_css('[role="status"]')
+    refute_nil(region)
+    assert_empty(region.text.strip)
+  end
+
   def test_fn_index
     {
       3.3 => ['darkgreen', '3.30'],
