@@ -11,15 +11,15 @@ find "${base}/entries" -type f -name '*.sh' -print0 | while IFS= read -r -d '' s
     sh=${script#"${base}/entries/"}
     rm -rf "${base}/target/${sh}"
     mkdir -p "${base}/target/${sh}" "$(dirname "${base}/target/entries-logs/${sh}.txt")"
-    if (cd "${base}/target/${sh}" && exec "${script}" "${base}") > "${base}/target/entries-logs/${sh}.txt" 2>&1; then
+    logfile="${base}/target/entries-logs/${sh}.txt"
+    if (cd "${base}/target/${sh}" && exec "${script}" "${base}") > "${logfile}" 2>&1; then
         echo "👍🏻 ${sh} passed"
     else
-        log=$(cat "${base}/target/entries-logs/${sh}.txt")
-        if [ -z "${log}" ]; then
+        if [ ! -s "${logfile}" ]; then
             echo "❌ ${sh} failed, the log is empty"
         else
             echo "❌ ${sh} failed, here is the log:"
-            echo "${log}"
+            cat "${logfile}"
         fi
         exit 1
     fi
