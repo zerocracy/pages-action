@@ -137,13 +137,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Each run of "judges" goes to the background and the script waits for it,
+# Each long-running command goes to the background and the script waits for it,
 # because Bash runs no trap until a foreground child exits. So a TERM or an
-# INT from a cancelled job reaches "judges" at once, and the script waits for
+# INT from a cancelled job reaches the active command, and the script waits for
 # it to stop before cleaning up and exiting with the status of that signal.
 child=''
-run_judges() {
-    ${JUDGES} "$@" &
+run_child() {
+    "$@" &
     child=$!
     wait "${child}"
     child=''
@@ -216,7 +216,7 @@ INPUT_HIGHLIGHTED=$(trimmed "${INPUT_HIGHLIGHTED}")
 INPUT_HIDDEN=$(trimmed "${INPUT_HIDDEN}")
 
 for f in yaml xml json html; do
-    run_judges "${gopts[@]}" print \
+    run_child ${JUDGES} "${gopts[@]}" print \
         --format "${f}" \
         --columns "${INPUT_COLUMNS}" \
         --highlighted "${INPUT_HIGHLIGHTED}" \
@@ -294,7 +294,7 @@ else
 fi
 options+=("--option=today=${INPUT_TODAY}")
 
-run_judges "${gopts[@]}" update \
+run_child ${JUDGES} "${gopts[@]}" update \
     --shuffle= \
     --no-log \
     --summary=off \
@@ -309,7 +309,7 @@ run_judges "${gopts[@]}" update \
 #  HTML keeps its value in a title attribute. Until "judges" drops such a
 #  property from every format, passing the option here only keeps the page and
 #  the badge reading the same view of the factbase, it does not hide anything.
-run_judges "${gopts[@]}" print \
+run_child ${JUDGES} "${gopts[@]}" print \
     --format xml \
     --columns "${INPUT_COLUMNS}" \
     --highlighted "${INPUT_HIGHLIGHTED}" \
@@ -401,7 +401,7 @@ for i in "${!js_urls[@]}"; do
 done
 js_links="${js_links%$'\n'}"
 
-java -cp "${SELF}/target/*" net.sf.saxon.Transform \
+run_child java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "-s:${staging}/${name}.rich.xml" \
     "-xsl:${SELF}/target/xsl/vitals.xsl" \
     "-o:${html}" \
@@ -419,11 +419,11 @@ java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "js-links=${js_links}" \
     "css=$(cat "${SELF}/target/css/main.css")" \
     "js=$(cat "${SELF}/${INPUT_JS_FILE:-target/js/main.js}")"
-html-minifier "${html}" --config-file "${SELF}/html-minifier-config.json" -o "${html}"
+run_child html-minifier "${html}" --config-file "${SELF}/html-minifier-config.json" -o "${html}"
 echo "HTML generated at: ${html}"
 
 svg=${staging}/${name}-badge.svg
-java -cp "${SELF}/target/*" net.sf.saxon.Transform \
+run_child java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "-s:${staging}/${name}.rich.xml" \
     "-xsl:${SELF}/target/xsl/badge.xsl" \
     "-o:${svg}" \
