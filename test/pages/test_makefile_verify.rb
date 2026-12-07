@@ -32,6 +32,20 @@ class TestMakefileVerify < Minitest::Test
     end
   end
 
+  def test_rejects_a_missing_badge_even_when_a_previous_run_published_one
+    fixture do |dir|
+      pages = File.join(dir, 'target/fb/pages')
+      FileUtils.mkdir_p(pages)
+      File.write(File.join(pages, 'simple-badge.svg'), '<svg/>')
+      other = File.join(pages, 'other-badge.svg')
+      File.write(other, '<svg/>')
+      stdout, stderr, status = run_make(dir, %w[verify], 'PROBE_SKIP' => '-badge.svg')
+      refute_predicate(status, :success?, "#{stdout}\n#{stderr}")
+      refute_path_exists(File.join(dir, 'verified'))
+      assert_path_exists(other)
+    end
+  end
+
   def test_rejects_a_docker_run_that_omits_the_badge
     fixture do |dir|
       stdout, stderr, status = run_make(dir, %w[verify], 'PROBE_SKIP' => '-badge.svg')

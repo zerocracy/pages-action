@@ -7,6 +7,8 @@ set -e -o pipefail
 img=$1
 
 test -e target/fb/simple.fb
+# Only this Docker run may supply the simple fixture outputs checked by make verify.
+rm -f -- target/fb/pages/simple{-vitals.html,-badge.svg,.html,.xml,.json,.yaml}
 
 docker run --rm \
     "--user=$(id -u):$(id -g)" \
