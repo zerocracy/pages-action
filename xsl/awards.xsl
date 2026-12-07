@@ -390,7 +390,7 @@
         </span>
         <xsl:text> (</xsl:text>
         <xsl:variable name="c" select="count($facts[(if ($id != '') then who=$id else (not(who) and who_name=$name))]/award)"/>
-        <a href="#" onclick="$('.{$details}').toggle(); return false;">
+        <a href="#{$details}-{if ($c gt 0) then 'award' else 'payout'}" onclick="$('.{$details}').toggle(); return false;">
           <xsl:value-of select="$c"/>
           <xsl:text> award</xsl:text>
           <xsl:if test="$c != 1">
@@ -409,7 +409,7 @@
       </xsl:if>
     </tr>
     <xsl:if test="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and who_name=$name))]">
-      <tr class="sub tablesorter-childRow p-table p_{$name} {$details}" style="display: none;">
+      <tr id="{$details}-payout" class="sub tablesorter-childRow p-table p_{$name} {$details}" style="display: none;">
         <td>
           <!-- Avatar -->
           <xsl:text> </xsl:text>
@@ -471,6 +471,9 @@
       <xsl:sort select="z:when(when)"/>
       <xsl:variable name="fact" select="."/>
       <tr class="sub tablesorter-childRow p-table p_{$name} {$details}" style="display: none;">
+        <xsl:if test="position() = 1">
+          <xsl:attribute name="id" select="concat($details, '-award')"/>
+        </xsl:if>
         <td>
           <!-- Avatar -->
           <xsl:text> </xsl:text>

@@ -209,6 +209,9 @@
         <xsl:call-template name="script-with-cdata">
           <xsl:with-param name="content" select="$js"/>
         </xsl:call-template>
+        <noscript>
+          <style>#awards .tablesorter-childRow { display: table-row !important; }</style>
+        </noscript>
         <style>
           <xsl:value-of select="$css" disable-output-escaping="no"/>
         </style>
