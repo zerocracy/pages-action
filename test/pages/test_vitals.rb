@@ -386,6 +386,11 @@ class TestVitals < Minitest::Test
       ['logos/team.svg', base] => ["#{base}/logos/team.svg"],
       ['../team.svg', base] => ['https://example.org/projects/team.svg'],
       ['/team.svg', base] => ['https://example.org/team.svg'],
+      ['logos/team.svg', "#{base}/"] => ["#{base}/logos/team.svg"],
+      ['https://cdn.example.org/our logo.svg', ''] => ['https://cdn.example.org/our%20logo.svg'],
+      ['https://', ''] => [],
+      ['https:///logo.svg', ''] => [],
+      ['https://cdn.example.org/bad%name.svg', ''] => [],
       ['logos/team.svg', ''] => [],
       ['bad%name.svg', base] => [],
       ['https://cdn.example.org/team.svg', ''] => ['https://cdn.example.org/team.svg']

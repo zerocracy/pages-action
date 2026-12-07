@@ -192,8 +192,9 @@
         </xsl:if>
         <xsl:if test="not($ads) and $logo != ''">
           <xsl:try>
-            <xsl:variable name="image" select="if ($url != '') then resolve-uri(iri-to-uri($logo), concat($url, '/')) else $logo"/>
-            <xsl:if test="matches($image, '^https?://', 'i')">
+            <xsl:variable name="base" select="if ($url != '') then concat(replace($url, '/+$', ''), '/') else static-base-uri()"/>
+            <xsl:variable name="image" select="if ($url != '' or matches($logo, '^https?://', 'i')) then resolve-uri(iri-to-uri($logo), $base) else ()"/>
+            <xsl:if test="matches($image, '^https?://[^/?#]+', 'i')">
               <meta property="og:image" content="{$image}"/>
             </xsl:if>
             <!-- An unusable preview reference must not prevent the report from rendering. -->
