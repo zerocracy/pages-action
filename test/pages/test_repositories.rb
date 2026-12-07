@@ -6,6 +6,25 @@
 require_relative '../test__helper'
 
 class TestRepositories < Minitest::Test
+  def test_shows_only_available_figures_for_repositories
+    facts =
+      ['', '<stars>0</stars><open_issues>1</open_issues>'].each_with_index.map do |fields, i|
+        "<f><what>repo-details</what><repository_name>org/repo#{i}</repository_name>#{fields}</f>"
+      end
+    xml = xslt("<r><xsl:apply-templates select='/' mode='repositories'/></r>", "<fb>#{facts.join}</fb>")
+    expected = ['org/repo0', 'org/repo1 [ 0 stars · 1 open issue or pull request ]']
+    assert_equal(expected, xml.xpath('//li').map { |item| item.text.strip })
+  end
+
+  def test_labels_each_repository_count_with_its_own_value
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='repositories'/></r>",
+      '<fb><f><what>repo-details</what><repository_name>foo/bar</repository_name>' \
+      '<stars>2</stars><forks>7</forks><open_issues>4</open_issues></f></fb>'
+    )
+    assert_equal('foo/bar [ 2 stars · 7 forks · 4 open issues and pull requests ]', xml.xpath('//li').text.strip)
+  end
+
   def test_sorts_repositories_ignoring_case
     names = %w[yegor256/factbase zerocracy/Zerocracy.github.io zerocracy/baza Yegor256/Tacit]
     facts = names.map { |n| "<f><what>repo-details</what><repository_name>#{n}</repository_name></f>" }.join

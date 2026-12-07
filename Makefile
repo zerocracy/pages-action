@@ -21,6 +21,7 @@ CSS = target/css/main.css
 JS = target/js/main.js
 JS_TEST = target/js/test.js
 SAXON = target/saxon.jar
+XMLRESOLVER = target/xmlresolver-6.1.1.jar target/xmlresolver-6.1.1-data.jar
 PAGES_ACTION_VERSION ?= 0.0.0
 
 export
@@ -77,7 +78,7 @@ rake: $(SAXON) $(HTMLS)
 	bundle exec rake
 
 stylelint: sass/*.scss
-	stylelint sass/*.scss
+	stylelint --config-basedir "$$(npm root -g)" sass/*.scss
 
 $(CSS): sass/*.scss stylelint Makefile | target/css
 	sass --no-source-map --style=compressed --no-quiet --stop-on-error --no-charset sass/main.scss "$@"
@@ -95,14 +96,21 @@ entries: assets $(SAXON)
 clean:
 	rm -rf target
 
-$(SAXON): | target
-	p=net/sf/saxon/Saxon-HE/9.8.0-5/Saxon-HE-9.8.0-5.jar
+# Saxon 13 requires Java 17+ and both XML Resolver artifacts from its Maven POM.
+$(SAXON): maven_path = net/sf/saxon/Saxon-HE/13.1/Saxon-HE-13.1.jar
+$(SAXON): Makefile $(XMLRESOLVER)
+target/xmlresolver-6.1.1.jar: maven_path = org/xmlresolver/xmlresolver/6.1.1/xmlresolver-6.1.1.jar
+target/xmlresolver-6.1.1-data.jar: maven_path = org/xmlresolver/xmlresolver/6.1.1/xmlresolver-6.1.1-data.jar
+$(XMLRESOLVER): Makefile
+
+$(SAXON) $(XMLRESOLVER): | target
+	p=$(maven_path)
 	m2=$${HOME}/.m2/repository/$${p}
 	if [ -e "$${m2}" ]; then
-		cp "$${m2}" "$(SAXON)"
+		cp "$${m2}" "$@"
 	else
-		wget --no-verbose -O "$(SAXON).tmp" "https://repo.maven.apache.org/maven2/$${p}"
-		mv "$(SAXON).tmp" "$(SAXON)"
+		wget --no-verbose --tries=3 --retry-on-http-error=429,500,502,503,504 -O "$@.tmp" "https://repo.maven.apache.org/maven2/$${p}"
+		mv "$@.tmp" "$@"
 	fi
 
 install: $(SAXON) | target
@@ -119,10 +127,9 @@ rmi: target/docker-image.txt
 verify: entry
 	./makes/verify.sh
 
-target/docker-image.txt: Makefile Dockerfile entry.sh $(SOURCES) $(SOURCE_DIRS) $(wildcard xsl/*.xsl js/*.js sass/*.scss makes/*.sh) Gemfile Gemfile.lock html-minifier-config.json eslint.config.js .stylelintrc.json
+target/docker-image.txt: Makefile Dockerfile entry.sh $(SOURCES) $(SOURCE_DIRS) $(wildcard xsl/*.xsl js/*.js sass/*.scss makes/*.sh makes/*.rb) Gemfile Gemfile.lock html-minifier-config.json eslint.config.js .stylelintrc.json
 	mkdir -p "$$(dirname $@)"
-	docker build --build-arg "VERSION=$(PAGES_ACTION_VERSION)" -t pages-action "$$(pwd)"
-	docker build --build-arg "VERSION=$(PAGES_ACTION_VERSION)" -t pages-action -q "$$(pwd)" > "$@"
+	docker build --iidfile "$@" --build-arg "VERSION=$(PAGES_ACTION_VERSION)" -t pages-action "$$(pwd)"
 
 $(DIRS):
 	mkdir -p "$@"

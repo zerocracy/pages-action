@@ -95,6 +95,18 @@ class TestVitals < Minitest::Test
     assert_equal('56', xml.xpath('/r/text()').to_s, xml)
   end
 
+  def test_links_only_published_reports_to_their_canonical_url
+    { 'https://example.org/reports' => ['https://example.org/reports/test-vitals.html'], '' => [] }.each do |url, links|
+      doc = xslt(
+        '<xsl:apply-imports/>', '<fb/>',
+        'today' => '2026-11-12T00:00:00Z', 'name' => 'test', 'logo' => '', 'url' => url,
+        'version' => '0.0.1', 'latest-version' => '0.0.1', 'fbe' => '0.0.50', 'adless' => 'false',
+        'css-links' => '', 'js-links' => '', 'css' => '', 'js' => ''
+      )
+      assert_equal(links, doc.xpath('/html/head/link[@rel="canonical"]/@href').map(&:value), doc.to_xml)
+    end
+  end
+
   def test_dot_shows_the_latest_fact_of_the_week
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='dot'/></r>",
@@ -362,6 +374,17 @@ class TestVitals < Minitest::Test
     end
   end
 
+  def test_uses_only_the_supplied_logo_for_an_adless_social_preview
+    doc = Nokogiri::HTML(generate_vitals_html(adless: 'true', logo: 'https://example.org/team.svg'))
+    assert_equal(['https://example.org/team.svg'], doc.xpath('//head/meta[@property="og:image"]/@content').map(&:value))
+    assert_empty(doc.xpath('//head/meta[starts-with(@property, "og:image:")]'))
+  end
+
+  def test_omits_the_social_preview_when_an_adless_page_has_no_logo
+    doc = Nokogiri::HTML(generate_vitals_html(adless: 'true', logo: ''))
+    assert_empty(doc.xpath('//head/meta[starts-with(@property, "og:image")]'))
+  end
+
   def test_uses_the_supplied_logo_as_the_favicon
     assert_match(/<link rel="icon"\s+href="x"/, generate_vitals_html(adless: 'true'))
   end
@@ -468,7 +491,7 @@ class TestVitals < Minitest::Test
 
   private
 
-  def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2')
+  def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x')
     saxon = File.join(__dir__, '../../target/saxon.jar')
     skip("Saxon not built at #{saxon}") unless File.exist?(saxon)
     Dir.mktmpdir do |dir|
@@ -503,14 +526,13 @@ class TestVitals < Minitest::Test
       output = File.join(dir, 'vitals.html')
       qbash(
         [
-          "java -jar #{Shellwords.escape(saxon)}",
+          "java -cp #{Shellwords.escape(File.join(File.dirname(saxon), '*'))} net.sf.saxon.Transform",
           "-s:#{Shellwords.escape(input)}",
           "-xsl:#{Shellwords.escape(File.join(__dir__, '../../xsl/vitals.xsl'))}",
           "-o:#{Shellwords.escape(output)}"
         ] + %w[
           today=2024-09-26T04:04:04Z
           name=test
-          logo=x
           palette=classic
           url=https://example.com
           version=0.0.1
@@ -519,7 +541,7 @@ class TestVitals < Minitest::Test
           js-links=
           css=body{}
           js=
-        ].push("adless=#{adless}", "latest-version=#{latest}")
+        ].push("adless=#{adless}", "latest-version=#{latest}", "logo=#{logo}")
           .concat(bytes.nil? ? [] : ["factbase-bytes=#{bytes}"]).map { |p| Shellwords.escape(p) },
         stdout: fake_loog
       )

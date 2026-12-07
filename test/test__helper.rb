@@ -51,7 +51,11 @@ class Minitest::Test
   end
 
   def compiled(file)
-    RubyVM::InstructionSequence.compile("lambda do\n#{File.read(file)}\nend", file, file, 0).eval
+    source = File.read(file)
+    magic = source[/\A#\s*frozen_string_literal:\s*(?:true|false)\s*\n/] || ''
+    body = source.delete_prefix(magic)
+    wrapped = "#{magic}lambda do\n#{body}\nend"
+    Object.new.instance_eval(wrapped, file, 0)
   end
 
   def stub_github(url, body:, method: :get, status: 200, headers: { 'content-type': 'application/json' })
@@ -82,7 +86,7 @@ class Minitest::Test
       output = File.join(dir, 'output.xml')
       qbash(
         [
-          "java -jar #{Shellwords.escape(File.join(__dir__, '../target/saxon.jar'))}",
+          "java -cp #{Shellwords.escape(File.join(__dir__, '../target/*'))} net.sf.saxon.Transform",
           "-s:#{Shellwords.escape(input)}",
           "-xsl:#{Shellwords.escape(xsl)}",
           "-o:#{Shellwords.escape(output)}"
