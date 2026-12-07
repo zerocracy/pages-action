@@ -15,12 +15,12 @@ class TestDot < Minitest::Test
     xml = dot_table
     heads = xml.xpath('//thead/tr/th').size
     xml.xpath('//tbody/tr').each do |tr|
-      assert_equal(heads, tr.xpath('td').size, "the row #{tr.xpath('td[1]').text} has a wrong number of cells")
+      assert_equal(heads, tr.xpath('th|td').size, "the row #{tr.xpath('th').text} has a wrong number of cells")
     end
   end
 
-  def test_sorts_rows_by_dimension_name
-    names = dot_table.xpath('//tbody/tr/td[1]').map { |td| td.text.strip }
+  def test_labels_each_row_with_its_dimension_in_alphabetical_order
+    names = dot_table.xpath('//tbody/tr/th[@scope="row"]').map { |th| th.text.strip }
     assert_equal(%w[average_stars total_repos], names, 'the rows are not in alphabetical order')
   end
 
@@ -42,6 +42,6 @@ class TestDot < Minitest::Test
   end
 
   def cells(xml, name)
-    xml.xpath("//tbody/tr[td[1]='#{name}']/td[position() > 1]").map { |td| td.text.strip }
+    xml.xpath("//tbody/tr[th='#{name}']/td").map { |td| td.text.strip }
   end
 end

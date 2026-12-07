@@ -60,9 +60,9 @@
           <xsl:sort select="." data-type="text"/>
           <xsl:variable name="n" select="."/>
           <tr>
-            <td class="ff">
+            <th scope="row" class="ff">
               <xsl:value-of select="$n"/>
-            </td>
+            </th>
             <xsl:for-each select="1 to $weeks">
               <xsl:variable name="week" select="xs:integer(.)"/>
               <xsl:variable name="sorted" as="element()*">
