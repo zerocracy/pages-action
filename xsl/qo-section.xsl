@@ -19,6 +19,10 @@
     <xsl:variable name="words" select="tokenize($line, '_')"/>
     <xsl:value-of select="string-join(for $word in $words return concat(upper-case(substring($word, 1, 1)), substring($word, 2)), ' ')"/>
   </xsl:function>
+  <xsl:function name="z:metric-label" as="xs:string">
+    <xsl:param name="n" as="xs:string"/>
+    <xsl:sequence select="if ($n = ('n_cpi', 'n_spi')) then upper-case(substring-after($n, 'n_')) else z:snake-case-to-title(substring-after($n, 'n_'))"/>
+  </xsl:function>
   <xsl:template name="qo-section">
     <xsl:param name="what" as="xs:string"/>
     <xsl:param name="title" as="xs:string"/>
@@ -73,6 +77,47 @@
             <xsl:text> Visible</xsl:text>
           </label>
         </details>
+        <xsl:if test="$facts/f/*[starts-with(name(), 'n_')][exists(z:num(.))]">
+          <details id="{$what}-data">
+            <summary>
+              <xsl:text>View chart data</xsl:text>
+            </summary>
+            <table>
+              <caption>
+                <xsl:value-of select="$title"/>
+              </caption>
+              <thead>
+                <tr>
+                  <xsl:for-each select="'Week', 'Metric', 'Value'">
+                    <th scope="col">
+                      <xsl:value-of select="."/>
+                    </th>
+                  </xsl:for-each>
+                </tr>
+              </thead>
+              <tbody>
+                <xsl:for-each select="$facts/f">
+                  <xsl:sort select="z:when(when)"/>
+                  <xsl:variable name="week" select="z:iso-week(z:when(when))"/>
+                  <xsl:for-each select="*[starts-with(name(), 'n_')][exists(z:num(.))]">
+                    <xsl:sort select="name()"/>
+                    <tr>
+                      <td>
+                        <xsl:value-of select="$week"/>
+                      </td>
+                      <td>
+                        <xsl:value-of select="z:metric-label(name())"/>
+                      </td>
+                      <td>
+                        <xsl:value-of select="z:num(.)"/>
+                      </td>
+                    </tr>
+                  </xsl:for-each>
+                </xsl:for-each>
+              </tbody>
+            </table>
+          </details>
+        </xsl:if>
         <xsl:variable name="js-content">
           <xsl:text>$(function(){qo_render('</xsl:text>
           <xsl:value-of select="$what"/>
@@ -105,7 +150,7 @@
               <xsl:text>,</xsl:text>
             </xsl:if>
             <xsl:text>{label:'</xsl:text>
-            <xsl:value-of select="if ($n = ('n_cpi', 'n_spi')) then upper-case(substring-after($n, 'n_')) else z:snake-case-to-title(substring-after($n, 'n_'))"/>
+            <xsl:value-of select="z:metric-label($n)"/>
             <xsl:text>',borderColor:</xsl:text>
             <xsl:variable name="c" select="substring-before(substring-after(concat(',', $colors, ','), concat(',', $n, ':')), ',')"/>
             <xsl:choose>

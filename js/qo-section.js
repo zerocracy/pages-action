@@ -75,4 +75,8 @@ function qo_render(canvas, data) {
       }
     }
   });
+  const fallback = document.getElementById(`${canvas}-data`);
+  if (fallback && Chart.getChart(ctx)?.ctx) {
+    fallback.hidden = true;
+  }
 }

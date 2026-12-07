@@ -60,6 +60,30 @@ class TestQoRender < Minitest::Test
     assert_equal([['Composite', 'Build MTTR'], false, true, false, [true, true], false], JSON.parse(out))
   end
 
+  def test_hides_the_static_data_only_after_chart_initialization_succeeds
+    script = [
+      'const fallback = {hidden:false};',
+      'const canvas = {parentNode:{style:{}}};',
+      'global.document = {getElementById:(id) => ({chart:canvas, "chart-data":fallback})[id]};',
+      File.read(File.join(__dir__, '../../js/qo-section.js')),
+      'global.Chart = class {constructor() {throw new Error("unavailable");}};',
+      'try {qo_render("chart", {datasets:[]});} catch (_) {}',
+      'const states = [fallback.hidden];',
+      'global.Chart = class {',
+      '  constructor(node) {this.ctx = node.getContext("2d"); Chart.active = this;}',
+      '  static getChart() {return Chart.active;}',
+      '};',
+      'canvas.getContext = () => null;',
+      'qo_render("chart", {datasets:[]}); states.push(fallback.hidden);',
+      'canvas.getContext = () => ({});',
+      'qo_render("chart", {datasets:[]}); states.push(fallback.hidden);',
+      'process.stdout.write(JSON.stringify(states));'
+    ].join("\n")
+    out, status = Open3.capture2('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    assert_equal([false, false, true], JSON.parse(out))
+  end
+
   private
 
   def title(data, item)
