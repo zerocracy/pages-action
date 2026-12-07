@@ -10,8 +10,12 @@ bundle config set --local frozen true
 bundle install
 if [ "${OS_NAME}" = "darwin" ]; then
     brew install tidy-html5
-else
-    command -v tidy >/dev/null || sudo apt-get install -y tidy
+elif ! command -v tidy >/dev/null; then
+    elevate=()
+    if [ "$(id -u)" != 0 ]; then
+        elevate=(sudo)
+    fi
+    "${elevate[@]}" apt-get install -y tidy
 fi
 npm --no-color install --no-save @eslint/js@10.0.1
 npm --no-color install -g eslint@10.16.0
