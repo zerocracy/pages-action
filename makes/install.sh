@@ -13,7 +13,7 @@ if [ "${OS_NAME}" = "darwin" ]; then
 else
     command -v tidy >/dev/null || sudo apt-get install -y tidy
 fi
-npm --no-color install --no-save @eslint/js@10.0.1
+npm --no-color install --prefix . --no-save @eslint/js@10.0.1
 npm --no-color install -g eslint@10.16.0
 npm --no-color install -g uglify-js@3.19.3
 npm --no-color install -g sass@1.108.2
