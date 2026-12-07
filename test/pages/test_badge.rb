@@ -8,6 +8,16 @@ require 'shellwords'
 require_relative '../test__helper'
 
 class TestBadge < Minitest::Test
+  def test_one_accessible_name_describes_the_value_painted_on_the_badge
+    [['-3', 'true'], ['1100', 'false']].each do |award, adless|
+      xml = badge_svg("<fb><f><award>#{award}</award><when>2023-12-30T12:00:00Z</when></f></fb>", "adless=#{adless}")
+      root = xml.root
+      painted = root.xpath('.//*[local-name()="text"]').last.text
+      assert_equal('img', root['role'])
+      assert_equal("Average award: #{painted} points", root.xpath('./*[local-name()="title"]').text)
+    end
+  end
+
   def test_validate_svg
     WebMock.enable_net_connect!
     f = File.join(__dir__, '../../target/html/simple-badge.svg')
