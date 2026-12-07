@@ -6,9 +6,8 @@ set -e -o pipefail
 
 VERSION="${PAGES_ACTION_VERSION:-0.0.0}"
 
-echo "Checking for the latest version of zerocracy/pages-action..."
-
-if [ -z "${LATEST_VERSION}" ]; then
+if [ "${INPUT_ADLESS}" != 'true' ] && [ -z "${LATEST_VERSION}" ]; then
+    echo "Checking for the latest version of zerocracy/pages-action..."
     if command -v curl >/dev/null 2>&1; then
         declare -a curl_args=(-s --max-time 10)
         token="$(printenv "INPUT_GITHUB-TOKEN" || true)"

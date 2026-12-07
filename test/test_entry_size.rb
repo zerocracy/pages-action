@@ -9,6 +9,30 @@ require 'tmpdir'
 require_relative 'test__helper'
 
 class TestEntrySize < Minitest::Test
+  def test_requests_the_latest_release_only_when_the_report_can_use_an_update_banner
+    with_workspace do |source, dir, input|
+      curl = File.join(dir, 'bin/curl')
+      trace = File.join(dir, 'release-request')
+      File.write(curl, <<~SH)
+        #!/usr/bin/env bash
+        echo "$*" >> "$RELEASE_TRACE"
+        echo '{"tag_name":"9.8.7"}'
+      SH
+      FileUtils.chmod(0o755, curl)
+      output = File.join(dir, 'output/input facts-vitals.html')
+      env = { 'LATEST_VERSION' => '', 'RELEASE_TRACE' => trace }
+      out, err, status = run_entry(source, dir, input, env)
+      assert_predicate(status, :success?, "#{out}\n#{err}")
+      refute_includes(File.read(output), '/releases/tag/9.8.7')
+      refute_path_exists(trace)
+      out, err, status = run_entry(source, dir, input, env.merge('INPUT_ADLESS' => 'false'))
+      assert_predicate(status, :success?, "#{out}\n#{err}")
+      assert_equal(1, File.readlines(trace).size)
+      assert_includes(File.read(trace), 'https://api.github.com/repos/zerocracy/pages-action/releases/latest')
+      assert_includes(File.read(output), '/releases/tag/9.8.7')
+    end
+  end
+
   def test_passes_the_binary_size_after_the_judges_update_to_the_renderer
     with_workspace do |source, dir, input|
       stdout, stderr, status = run_entry(source, dir, input)
@@ -65,7 +89,7 @@ class TestEntrySize < Minitest::Test
     end
   end
 
-  def run_entry(source, dir, input)
+  def run_entry(source, dir, input, env = {})
     Open3.capture3(
       {
         'PATH' => "#{dir}/bin:#{ENV.fetch('PATH')}",
@@ -78,7 +102,7 @@ class TestEntrySize < Minitest::Test
         'INPUT_VERBOSE' => 'false',
         'INPUT_TODAY' => '2026-11-01T12:00:00Z',
         'LATEST_VERSION' => '0.0.1'
-      },
+      }.merge(env),
       'bash', File.join(source, 'entry.sh'), dir
     )
   end
