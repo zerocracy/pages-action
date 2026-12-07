@@ -116,7 +116,7 @@ install: $(SAXON) | target
 	./makes/install.sh
 
 entry: target/docker-image.txt target/fb/simple.fb
-	./makes/entry-in-docker.sh "$$(cat target/docker-image.txt)"
+	./makes/entry-in-docker.sh "$$(cat target/docker-image.txt)" "$(MAKE_COMMAND)"
 
 rmi: target/docker-image.txt
 	img=$$(cat $<)

@@ -6,6 +6,11 @@ set -e -o pipefail
 
 img=$1
 
+if ! docker image inspect "${img}" >/dev/null; then
+    "${2:-make}" -W Dockerfile target/docker-image.txt
+    img=$(cat target/docker-image.txt)
+fi
+
 test -e target/fb/simple.fb
 
 docker run --rm \
