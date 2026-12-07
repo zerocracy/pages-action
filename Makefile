@@ -38,7 +38,10 @@ target/output/%: target/fb/%.fb entry.sh html-minifier-config.json Makefile $(XS
 	export INPUT_VERBOSE=true
 	export INPUT_OPTIONS=testing=yes
 	export GITHUB_WORKSPACE=.
-	export INPUT_FACTBASE=$<
+	fixture=$$(mktemp -d)
+	trap 'rm -rf -- "$${fixture}"' EXIT
+	export INPUT_FACTBASE="$${fixture}/$$(basename "$<")"
+	cp -- "$<" "$${INPUT_FACTBASE}"
 	export INPUT_ADLESS=false
 	export INPUT_COLUMNS=what,when,who
 	export INPUT_HIGHLIGHTED=stale,tombstone
