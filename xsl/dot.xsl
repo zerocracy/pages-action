@@ -21,7 +21,7 @@
     <h2>
       <xsl:text>Dimensions of Terrain (DoT)</xsl:text>
     </h2>
-    <table>
+    <table class="dot-table">
       <colgroup>
         <!-- Name -->
         <col/>
@@ -32,11 +32,11 @@
       </colgroup>
       <thead>
         <tr>
-          <th>
+          <th scope="col">
             <xsl:text>Dimension</xsl:text>
           </th>
           <xsl:for-each select="1 to $weeks">
-            <th class="right">
+            <th class="right" scope="col">
               <xsl:variable name="week" select="xs:integer(.)"/>
               <xsl:variable name="d" select="xs:dateTime($today) - xs:dayTimeDuration(concat('P', ($weeks - $week) * 7, 'D'))"/>
               <xsl:variable name="iso" select="z:iso-week($d)"/>
