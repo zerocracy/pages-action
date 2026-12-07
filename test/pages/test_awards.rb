@@ -9,6 +9,19 @@ require 'qbash'
 require_relative '../test__helper'
 
 class TestAwards < Minitest::Test
+  def test_uses_the_first_nonblank_value_of_an_identity_name
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      '<fb><f><what>who-has-name</what><who>42</who>' \
+      '<name><v> </v><v>alice</v><v>secondary</v></name></f>' \
+      '<f><who>42</who><award>5</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f></fb>',
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    link = xml.at_xpath('//tbody/tr/td[@class="avatar"]/a')
+    assert_equal('https://github.com/alice', link['href'], xml)
+    assert_equal('@alice', link.at_xpath('img')['alt'], xml)
+  end
+
   def test_keeps_the_known_login_when_a_newer_identity_has_no_name
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
