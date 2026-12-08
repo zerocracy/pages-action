@@ -394,7 +394,9 @@
                   <xsl:text>here</xsl:text>
                 </a>
                 <xsl:text> to copy the Markdown to the clipboard.</xsl:text>
-                <span role="status"><xsl:text> </xsl:text></span>
+                <span role="status">
+                  <xsl:text> </xsl:text>
+                </span>
               </xsl:if>
             </p>
           </footer>
