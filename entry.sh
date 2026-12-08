@@ -41,7 +41,7 @@ if [ "${INPUT_VERBOSE}" == 'true' ]; then
     set -x
 fi
 
-SELF=$(CDPATH= cd -- "${1:-$(dirname -- "$0")}" && pwd)
+SELF=$(CDPATH='' cd -- "${1:-$(dirname -- "$0")}" && pwd)
 
 if [ -z "${JUDGES}" ]; then
     BUNDLE_GEMFILE="${SELF}/Gemfile"
