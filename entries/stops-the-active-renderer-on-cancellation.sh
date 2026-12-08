@@ -40,7 +40,9 @@ for stage in vitals minifier badge; do
         "${SELF}/entry.sh" "${SELF}" > entry.log 2>&1 &
     entry=$!
     for _ in $(seq 1 100); do
-        if [ -s ready ]; then break; fi
+        if [ -s ready ]; then
+            break
+        fi
         sleep 0.1
     done
     if [ ! -s ready ]; then

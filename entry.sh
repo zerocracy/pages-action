@@ -142,9 +142,17 @@ trap cleanup EXIT
 # INT from a cancelled job reaches the active command, and the script waits for
 # it to stop before cleaning up and exiting with the status of that signal.
 child=''
+run_judges() {
+    ${JUDGES} "$@" &
+    child=$!
+    wait_for_child
+}
 run_child() {
     "$@" &
     child=$!
+    wait_for_child
+}
+wait_for_child() {
     wait "${child}"
     child=''
 }
@@ -216,7 +224,7 @@ INPUT_HIGHLIGHTED=$(trimmed "${INPUT_HIGHLIGHTED}")
 INPUT_HIDDEN=$(trimmed "${INPUT_HIDDEN}")
 
 for f in yaml xml json html; do
-    run_child ${JUDGES} "${gopts[@]}" print \
+    run_judges "${gopts[@]}" print \
         --format "${f}" \
         --columns "${INPUT_COLUMNS}" \
         --highlighted "${INPUT_HIGHLIGHTED}" \
@@ -294,7 +302,7 @@ else
 fi
 options+=("--option=today=${INPUT_TODAY}")
 
-run_child ${JUDGES} "${gopts[@]}" update \
+run_judges "${gopts[@]}" update \
     --shuffle= \
     --no-log \
     --summary=off \
@@ -309,7 +317,7 @@ run_child ${JUDGES} "${gopts[@]}" update \
 #  HTML keeps its value in a title attribute. Until "judges" drops such a
 #  property from every format, passing the option here only keeps the page and
 #  the badge reading the same view of the factbase, it does not hide anything.
-run_child ${JUDGES} "${gopts[@]}" print \
+run_judges "${gopts[@]}" print \
     --format xml \
     --columns "${INPUT_COLUMNS}" \
     --highlighted "${INPUT_HIGHLIGHTED}" \
