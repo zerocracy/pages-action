@@ -390,11 +390,9 @@
               <br/>
               <xsl:text>The higher the number, the better the discipline you maintain. </xsl:text>
               <xsl:if test="$url != ''">
-                <xsl:text>Click </xsl:text>
-                <a href="#" data-text="[![discipline]({$url}/{$name}-badge.svg)]({$url}/{$name}-vitals.html)" class="copy">
-                  <xsl:text>here</xsl:text>
-                </a>
-                <xsl:text> to copy the Markdown to the clipboard.</xsl:text>
+                <button type="button" data-text="[![discipline]({$url}/{$name}-badge.svg)]({$url}/{$name}-vitals.html)" class="copy">
+                  <xsl:text>Copy badge Markdown</xsl:text>
+                </button>
               </xsl:if>
             </p>
           </footer>
