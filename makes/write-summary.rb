@@ -17,6 +17,8 @@ head.define_singleton_method(:start_element) do |name, attributes|
   url ||= meta['content'] if meta['property'] == 'og:url'
 end
 catch(:head_read) { Nokogiri::HTML4::SAX::Parser.new(head).parse_file(ARGV.fetch(0), 'UTF-8') }
-summary = "<p>#{CGI.escapeHTML(description)}</p>\n"
-summary += "<p><a href=\"#{CGI.escapeHTML(url)}\">View published report</a></p>\n" unless url.nil? || url.empty?
-File.open(ARGV.fetch(1), 'a') { |file| file.write(summary) }
+parts = []
+parts << "<p>#{CGI.escapeHTML(description)}</p>\n" unless description.nil? || description.empty?
+parts << "<p><a href=\"#{CGI.escapeHTML(url)}\">View published report</a></p>\n" unless url.nil? || url.empty?
+return if parts.empty?
+File.open(ARGV.fetch(1), 'a') { |file| file.write(parts.join) }
