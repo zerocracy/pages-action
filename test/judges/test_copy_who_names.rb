@@ -34,6 +34,22 @@ class TestCopyWhoNames < Minitest::Test
     assert_equal('jeff', award.who_name)
   end
 
+  def test_uses_the_first_nonblank_value_of_an_identity_name
+    fb = Factbase.new
+    identity = fb.insert
+    identity.what = 'who-has-name'
+    identity.who = 42
+    ['  ', 'alice', 'secondary'].each { |name| identity.name = name }
+    award = fb.insert
+    award.what = 'award'
+    award.when = Time.utc(2024, 6, 1)
+    award.why = 'for contributing'
+    award.who = 42
+    award.award = 10
+    load_it('copy-who-names', fb)
+    assert_equal(['alice'], award['who_name'], fb.to_json)
+  end
+
   def test_copies_the_name_to_a_fact_of_the_same_person
     fb = Factbase.new
     n = fb.insert

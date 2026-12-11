@@ -20,10 +20,13 @@ names =
       (eq what "who-has-name")
       (exists who)
       (exists name))'
-  ).each.to_a.reject { |f| f.name.to_s.strip.empty? }.sort_by do |f|
+  ).each.filter_map do |f|
+    login = f['name'].find { |value| !value.to_s.strip.empty? }
+    [f, login] unless login.nil?
+  end.sort_by do |f, login|
     stamp = f['when']&.min
-    [stamp.nil? ? 0 : 1, stamp || Time.at(0), f.name]
-  end.to_h { |f| [f.who, f.name] }
+    [stamp.nil? ? 0 : 1, stamp || Time.at(0), login]
+  end.to_h { |f, login| [f.who, login] }
 
 targets.each do |f|
   n = names[f.who]
