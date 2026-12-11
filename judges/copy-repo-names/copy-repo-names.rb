@@ -3,11 +3,13 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'factbase/syntax'
+require 'factbase/term'
 require 'fbe/fb'
 require 'fbe/octo'
 
 github = '(or (absent where) (and (eq where "github") (not (lt where "github")) (not (gt where "github"))))'
-ids = Fbe.fb.query("(and (exists repository) #{github})").each.flat_map { |f| f['repository'] }.uniq
+ids = Fbe.fb.query("(and (exists repository) #{github})").each.lazy.flat_map { |f| f['repository'] }.uniq.to_a
 return if ids.empty?
 
 repos =
@@ -24,18 +26,33 @@ repos =
   end
 
 repos.each do |id, json|
-  details = Fbe.fb.query("(and (eq what \"repo-details\") (eq repository #{id.inspect}) #{github})")
-  if json[:private]
+  details = Fbe.fb.query(
+    Factbase::Term.new(
+      :and,
+      [
+        Factbase::Term.new(:eq, [:what, 'repo-details']),
+        Factbase::Term.new(:eq, [:repository, id]),
+        Factbase::Syntax.new(github).to_term
+      ]
+    )
+  )
+  if json[:private] || json[:full_name].nil? || json[:full_name].empty?
     details.delete!
     next
   end
   fields = {
     'where' => 'github', 'repository' => id, 'repository_name' => json[:full_name],
-    'description' => json[:description].to_s, 'stars' => json[:stargazers_count], 'forks' => json[:forks_count],
-    'language' => json[:language].to_s, 'open_issues' => json[:open_issues_count], 'updated_at' => json[:updated_at]
+    'stars' => json[:stargazers_count] || 0, 'forks' => json[:forks_count] || 0,
+    'open_issues' => json[:open_issues_count] || 0
   }
+  %w[description language updated_at].each do |key|
+    value = json[key.to_sym]
+    fields[key] = value unless value.nil? || value.to_s.empty?
+  end
   current = details.each.to_a
-  next if current.one? && fields.all? { |key, value| current.first[key] == [value] }
+  if current.one? && fields.all? { |key, value| current.first[key] == [value] }
+    next if (%w[description language updated_at] - fields.keys).all? { |key| current.first[key].nil? }
+  end
   details.delete!
   d = Fbe.fb.insert
   d.what = 'repo-details'
