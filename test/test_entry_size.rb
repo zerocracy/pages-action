@@ -43,6 +43,16 @@ class TestEntrySize < Minitest::Test
     end
   end
 
+  def test_distinguishes_downloadable_source_facts_from_report_facts
+    with_workspace do |source, dir, input|
+      stdout, stderr, status = run_entry(source, dir, input)
+      assert_predicate(status, :success?, "#{stdout}\n#{stderr}")
+      page = File.read(File.join(dir, 'output/input facts-vitals.html'))
+      assert_includes(page, '3 facts,')
+      assert_includes(page, 'The downloads contain 1 source fact.')
+    end
+  end
+
   def test_keeps_the_published_report_if_a_required_inline_asset_cannot_be_read
     %w[target/css/main.css target/js/main.js].each do |asset|
       with_workspace do |source, dir, input|
@@ -78,6 +88,7 @@ class TestEntrySize < Minitest::Test
     skip("Saxon not built at #{saxon}") unless File.exist?(saxon)
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p(%w[bin target/css target/js].map { |path| File.join(dir, path) })
+      %w[Gemfile Gemfile.lock].each { |name| FileUtils.ln_s(File.join(source, name), File.join(dir, name)) }
       FileUtils.ln_s(File.join(source, 'xsl'), File.join(dir, 'target/xsl'))
       Dir.glob(File.join(source, 'target/*.jar')).each do |jar|
         FileUtils.ln_s(jar, File.join(dir, 'target', File.basename(jar)))
@@ -93,11 +104,19 @@ class TestEntrySize < Minitest::Test
           set -eu
           case "$1" in
             update) printf 'updated' >> "${@: -1}" ;;
-            print) printf '<fb size="1"><f><note>hello</note></f></fb>' > "${@: -1}" ;;
+            print)
+              case "${@: -1}" in
+                *.rich.xml) printf '<fb><f><f>hello</f></f><f/><f/></fb>' > "${@: -1}" ;;
+                *) printf '<fb><f><f>hello</f></f></fb>' > "${@: -1}" ;;
+              esac ;;
           esac
         SH
       )
-      File.write(File.join(dir, 'bin/bundle'), "#!/usr/bin/env bash\nprintf '  * fbe (0.0.50)\\n'\n")
+      File.write(File.join(dir, 'bin/bundle'), <<~SH)
+        #!/usr/bin/env bash
+        if [ "$1" = exec ]; then shift; exec "$@"; fi
+        printf '  * fbe (0.0.50)\\n'
+      SH
       File.write(File.join(dir, 'bin/html-minifier'), "#!/usr/bin/env bash\nexit 0\n")
       %w[judges bundle html-minifier].each { |file| FileUtils.chmod(0o755, File.join(dir, 'bin', file)) }
       yield(source, dir, input)

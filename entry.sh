@@ -408,6 +408,15 @@ for i in "${!js_urls[@]}"; do
 done
 js_links="${js_links%$'\n'}"
 
+# Count the facts in the published source dump before comparing it to the
+# enriched report. Read one node at a time to avoid loading a second factbase.
+source_facts=$(BUNDLE_GEMFILE="${SELF}/Gemfile" bundle exec ruby -rnokogiri -e '
+    File.open(ARGV.fetch(0)) do |file|
+        puts Nokogiri::XML::Reader(file).count { |node|
+            node.depth == 1 && node.node_type == Nokogiri::XML::Reader::TYPE_ELEMENT && node.name == "f"
+        }
+    end
+' "${staging}/${name}.xml")
 css=$(cat "${SELF}/target/css/main.css")
 js=$(cat "${SELF}/${INPUT_JS_FILE:-target/js/main.js}")
 java -cp "${SELF}/target/*" net.sf.saxon.Transform \
@@ -417,6 +426,7 @@ java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "today=${INPUT_TODAY}" \
     "version=${VERSION}" \
     "latest-version=${LATEST_VERSION}" \
+    "source-facts=${source_facts}" \
     "factbase-bytes=$(wc -c < "${INPUT_FACTBASE}")" \
     "fbe=$(cd "${SELF}" && bundle info fbe | head -1 | cut -f5 -d' ' | sed s/[\(\)]//g)" \
     "name=${name}" \
