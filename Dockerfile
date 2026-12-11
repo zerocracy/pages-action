@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
-FROM ruby:4.0.10@sha256:63ac916fb61cbd51068592f17fd6cbd9fb0d352457cf5f9a2510c5184fc519de
+FROM ruby:4.0.10@sha256:d5115d88dd8b35eaea515d02f12c29aba5d2c4db287016914201b2f008a76476
 
 ARG VERSION=0.0.0
 ENV PAGES_ACTION_VERSION="${VERSION}"
