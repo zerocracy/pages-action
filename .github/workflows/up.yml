@@ -9,19 +9,45 @@ name: up
       - master
     tags:
       - '*'
+  release:
+    types: [published, unpublished, deleted]
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 jobs:
+  release:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
+    steps:
+      - id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          response="${RUNNER_TEMP}/latest-release"
+          if ! gh api --hostname github.com --method GET --include repos/zerocracy/pages-action/releases/latest --jq '.tag_name // empty' > "${response}"; then
+            if grep -Eq '^HTTP/[^ ]+ 404( |$)' "${response}"; then exit 0; fi
+            exit 1
+          fi
+          tag=$(tail -n 1 "${response}")
+          if [[ ${tag} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            printf 'tag=%s\n' "${tag}" >> "${GITHUB_OUTPUT}"
+          fi
   up:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    permissions:
+      contents: write
+      pull-requests: write
     timeout-minutes: 15
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: |
-          git fetch --tags --force
-          latest=$(git tag --sort=creatordate | tail -1)
-          sed -E -i "s/pages-action@.+$/pages-action@${latest}/g" README.md
+        with:
+          ref: master
+      - env:
+          LATEST: ${{ needs.release.outputs.tag }}
+        run: sed -E -i "s/pages-action@.+$/pages-action@${LATEST}/g" README.md
       - uses: peter-evans/create-pull-request@v8.1.3
         with:
           sign-commits: true
