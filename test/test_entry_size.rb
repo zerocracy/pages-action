@@ -50,6 +50,7 @@ class TestEntrySize < Minitest::Test
       page = File.read(File.join(dir, 'output/input facts-vitals.html'))
       assert_includes(page, '3 facts,')
       assert_includes(page, 'The downloads contain 1 source fact.')
+      assert_includes(File.read(File.join(dir, 'step-summary.md')), 'View published report')
     end
   end
 
@@ -90,6 +91,7 @@ class TestEntrySize < Minitest::Test
       FileUtils.mkdir_p(%w[bin target/css target/js].map { |path| File.join(dir, path) })
       %w[Gemfile Gemfile.lock].each { |name| FileUtils.ln_s(File.join(source, name), File.join(dir, name)) }
       FileUtils.ln_s(File.join(source, 'xsl'), File.join(dir, 'target/xsl'))
+      FileUtils.ln_s(File.join(source, 'makes'), File.join(dir, 'makes'))
       Dir.glob(File.join(source, 'target/*.jar')).each do |jar|
         FileUtils.ln_s(jar, File.join(dir, 'target', File.basename(jar)))
       end
@@ -129,6 +131,7 @@ class TestEntrySize < Minitest::Test
         'PATH' => "#{dir}/bin:#{ENV.fetch('PATH')}",
         'JUDGES' => File.join(dir, 'bin/judges'),
         'GITHUB_WORKSPACE' => dir,
+        'GITHUB_STEP_SUMMARY' => File.join(dir, 'step-summary.md'),
         'INPUT_FACTBASE' => input,
         'INPUT_OUTPUT' => 'output',
         'INPUT_URL' => 'https://example.com',
