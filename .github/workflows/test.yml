@@ -29,6 +29,15 @@ jobs:
             f.what = 'pmp'; \
             f.area = 'hr'; \
             f.days_of_running_balance = 28; \
+            f = \$fb.insert; \
+            f.what = 'bug-report-was-rewarded'; \
+            f.when = Time.utc(2024, 7, 4); \
+            f.award = 18; \
+            f.is_human = 1; \
+            f.who = 7; \
+            f.who_name = 'programmer'; \
+            f.where = 'github'; \
+            f.why = 'Reported a bug'; \
             "
       - run: |
           docker build --build-arg VERSION=0.0.1 -t pages-action:test .
@@ -36,7 +45,8 @@ jobs:
             --user "$(id -u):$(id -g)" \
             -v "$(pwd):/github/workspace" \
             -e GITHUB_WORKSPACE=/github/workspace \
-            -e LATEST_VERSION=0.0.1 \
+            -e LATEST_VERSION=0.0.2 \
+            -e INPUT_TODAY=2024-07-05T00:00:00Z \
             -e INPUT_VERBOSE=true \
             -e INPUT_OUTPUT=pages \
             -e INPUT_FACTBASE=test.fb \
@@ -48,3 +58,11 @@ jobs:
           test -f pages/test.html
           test -f pages/test-vitals.html
           grep '0.0.1' pages/test-vitals.html
+      - name: Check accessibility of the rendered Vitals report
+        run: |
+          deps="$RUNNER_TEMP/vitals-browser"
+          export NODE_PATH="$deps/node_modules"
+          npm install --prefix "$deps" --no-save \
+            playwright-core@1.66.0 axe-core@4.14.1
+          "$deps/node_modules/.bin/playwright-core" install --only-shell chromium
+          node --test test/browser/vitals.cjs
