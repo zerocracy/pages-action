@@ -64,5 +64,5 @@ jobs:
           export NODE_PATH="$deps/node_modules"
           npm install --prefix "$deps" --no-save \
             playwright-core@1.66.0 axe-core@4.14.1
-          "$deps/node_modules/.bin/playwright-core" install --only-shell chromium
+          "$NODE_PATH/.bin/playwright-core" install --only-shell chromium
           node --test test/browser/vitals.cjs
