@@ -19,6 +19,21 @@ class TestEntrySize < Minitest::Test
     end
   end
 
+  def test_keeps_the_published_report_if_a_required_inline_asset_cannot_be_read
+    %w[target/css/main.css target/js/main.js].each do |asset|
+      with_workspace do |source, dir, input|
+        File.unlink(File.join(dir, asset))
+        FileUtils.mkdir_p(File.join(dir, 'output'))
+        published = File.join(dir, 'output/input facts-vitals.html')
+        File.write(published, 'previous report')
+        stdout, stderr, status = run_entry(source, dir, input)
+        refute_predicate(status, :success?, "#{stdout}\n#{stderr}")
+        assert_includes(stderr, asset)
+        assert_equal('previous report', File.read(published))
+      end
+    end
+  end
+
   def test_keeps_published_files_when_a_destination_is_a_directory
     with_workspace do |source, dir, input|
       badge = File.join(dir, 'output/input facts-badge.svg')

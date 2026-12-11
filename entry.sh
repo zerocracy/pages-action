@@ -405,6 +405,8 @@ for i in "${!js_urls[@]}"; do
 done
 js_links="${js_links%$'\n'}"
 
+css=$(cat "${SELF}/target/css/main.css")
+js=$(cat "${SELF}/${INPUT_JS_FILE:-target/js/main.js}")
 java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "-s:${staging}/${name}.rich.xml" \
     "-xsl:${SELF}/target/xsl/vitals.xsl" \
@@ -421,8 +423,8 @@ java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "adless=${INPUT_ADLESS}" \
     "css-links=${css_links}" \
     "js-links=${js_links}" \
-    "css=$(cat "${SELF}/target/css/main.css")" \
-    "js=$(cat "${SELF}/${INPUT_JS_FILE:-target/js/main.js}")"
+    "css=${css}" \
+    "js=${js}"
 html-minifier "${html}" --config-file "${SELF}/html-minifier-config.json" -o "${html}"
 echo "HTML generated at: ${html}"
 
