@@ -51,24 +51,7 @@
       </xsl:choose>
     </xsl:variable>
     <xsl:variable name="width" select="$leftWidth + $rightWidth"/>
-    <xsl:variable name="n">
-      <xsl:choose>
-        <xsl:when test="$avg &gt;= 0">
-          <xsl:text>+</xsl:text>
-        </xsl:when>
-        <xsl:otherwise>
-          <xsl:text>-</xsl:text>
-        </xsl:otherwise>
-      </xsl:choose>
-      <xsl:choose>
-        <xsl:when test="abs($avg) &gt; 999">
-          <xsl:text>999.0</xsl:text>
-        </xsl:when>
-        <xsl:otherwise>
-          <xsl:value-of select="format-number(abs($avg), '0.0')"/>
-        </xsl:otherwise>
-      </xsl:choose>
-    </xsl:variable>
+    <xsl:variable name="n" select="z:badge-label(xs:double($avg))"/>
     <svg width="{$width}" height="{$badgeHeight}" role="img">
       <title>
         <xsl:value-of select="concat('Average award: ', $n, ' points')"/>
