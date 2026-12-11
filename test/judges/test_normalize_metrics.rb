@@ -121,6 +121,25 @@ class TestNormalizeMetrics < Minitest::Test
     assert_equal([nil, nil, nil, [0.0]], normalized)
   end
 
+  def test_validates_only_the_first_value_of_scalar_metrics_and_all_values_of_raw_samples
+    fb = Factbase.new
+    [10.0, 20.0].each_with_index do |value, day|
+      fact = fb.insert
+      fact.what = 'quality-of-service'
+      fact.when = Time.utc(2024, 1, day + 1)
+      [value, Float::NAN].each { |number| fact.average_issue_lifetime = number }
+      fact.some_issue_lifetime = 42.0
+      [value, Float::INFINITY].each { |number| fact.some_review_time = number }
+    end
+    load_it('normalize-metrics', fb)
+    rows = fb.query('(always)').each.sort_by(&:when)
+    assert_equal([[0.0], [1.0]], rows.map { |row| row['n_average_issue_lifetime'] }, fb.to_json)
+    rows.each do |row|
+      assert_nil(row['n_some_issue_lifetime'], fb.to_json)
+      assert_nil(row['n_some_review_time'], fb.to_json)
+    end
+  end
+
   def test_skips_non_finite_and_non_numeric_metric_values
     fb = Factbase.new
     first = fb.insert

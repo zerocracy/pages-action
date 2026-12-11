@@ -18,8 +18,8 @@ end
 def fits?(fact, name)
   return false unless name == 'composite' || name.match?(/^[a-z]+_[a-z]+.*$/)
   return false if name.start_with?('n_')
-  return false if name.start_with?('some_') && usable?(fact["average_#{name.delete_prefix('some_')}"])
-  usable?(fact[name])
+  return finite?(fact[name]&.first) unless name.start_with?('some_')
+  !finite?(fact["average_#{name.delete_prefix('some_')}"]&.first) && usable?(fact[name])
 end
 
 def value(fact, name)
