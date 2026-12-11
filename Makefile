@@ -82,7 +82,7 @@ stylelint: sass/*.scss
 $(CSS): sass/*.scss stylelint Makefile | target/css
 	sass --no-source-map --style=compressed --no-quiet --stop-on-error --no-charset sass/main.scss "$@"
 
-$(JS): js/*.js eslint.config.js Makefile | target/js
+$(JS): js/*.js js eslint.config.js Makefile | target/js
 	eslint js/*.js
 	uglifyjs js/*.js > "$@"
 
