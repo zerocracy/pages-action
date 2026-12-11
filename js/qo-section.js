@@ -18,11 +18,31 @@ function qo_line_controls(controls, data) {
     option.textContent = dataset.label;
     selector.add(option);
   }
+  const table = controls.querySelector('table');
+  const points = () => {
+    if (!table) { return; }
+    const dataset = data.datasets[selector.selectedIndex];
+    table.caption.textContent = `Values for ${dataset.label}`;
+    const body = table.tBodies[0];
+    body.replaceChildren();
+    dataset.data.forEach((value, index) => {
+      const row = body.insertRow();
+      const date = document.createElement('th');
+      date.scope = 'row';
+      date.textContent = 'Week containing ' + (data.fullDates?.[index] ?? data.labels[index]);
+      row.appendChild(date);
+      row.insertCell().textContent = value ?? 'No observation';
+    });
+  };
   const sync = (chart) => { visible.checked = chart.isDatasetVisible(selector.selectedIndex); };
   return {
     id: 'lineControls',
     afterInit(chart) {
-      selector.addEventListener('change', () => sync(chart));
+      points();
+      selector.addEventListener('change', () => {
+        sync(chart);
+        points();
+      });
       visible.addEventListener('change', () => {
         chart.setDatasetVisibility(selector.selectedIndex, visible.checked);
         chart.update();
