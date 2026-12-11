@@ -15,9 +15,16 @@ Fbe.fb.txn do |fb|
       text = a['text'].find { |value| !value.to_s.strip.empty? }
       [stamp, text] unless text.nil?
     end
-  fb.query('(eq what "latest-assessment")').delete!
-  next if assessments.empty?
-  stamp, text = assessments.max_by(&:first)
+  summaries = fb.query('(eq what "latest-assessment")')
+  latest = assessments.max_by(&:first)
+  current = summaries.each.to_a
+  if latest && current.one?
+    expected = { 'text' => latest.last, 'when' => latest.first, 'total' => assessments.size }
+    next if expected.all? { |key, value| current.first[key] == [value] }
+  end
+  summaries.delete!
+  next unless latest
+  stamp, text = latest
   f = fb.insert
   f.what = 'latest-assessment'
   f.text = text
