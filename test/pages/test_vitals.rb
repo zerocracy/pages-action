@@ -95,6 +95,15 @@ class TestVitals < Minitest::Test
     assert_equal('56', xml.xpath('/r/text()').to_s, xml)
   end
 
+  def test_offers_badge_markdown_as_a_named_button
+    doc = Nokogiri::HTML(generate_vitals_html)
+    button = doc.at_css('footer button.copy[type="button"]')
+    refute_nil(button, 'The clipboard action must be a button in the footer')
+    assert_equal('Copy badge Markdown', button.text.strip)
+    markdown = '[![discipline](https://example.com/test-badge.svg)](https://example.com/test-vitals.html)'
+    assert_equal(markdown, button['data-text'])
+  end
+
   def test_links_only_published_reports_to_their_canonical_url
     { 'https://example.org/reports' => ['https://example.org/reports/test-vitals.html'], '' => [] }.each do |url, links|
       doc = xslt(
@@ -279,6 +288,14 @@ class TestVitals < Minitest::Test
     assert_includes(css, '@media(max-width:768px){.bylaws .columns{column-count:1}}', 'Phone layout broken')
   end
 
+  def test_preserves_the_proportions_of_a_wide_custom_logo_in_the_header
+    f = File.join(__dir__, '../../target/css/main.css')
+    skip("File not found:  #{f}") unless File.exist?(f)
+    rules = File.read(f)[/header\s+img\s*\{([^}]+)\}/, 1]
+    refute_nil(rules, 'Missing styles for the header logo')
+    assert_match(/(?:\A|;)\s*object-fit:\s*contain\s*(?:;|\z)/, rules)
+  end
+
   def test_moves_the_project_name_away_only_from_the_logo
     f = File.join(__dir__, '../../target/css/main.css')
     skip("File not found:  #{f}") unless File.exist?(f)
@@ -354,6 +371,22 @@ class TestVitals < Minitest::Test
     refute_match(/zerocracy/i, html[%r{<meta name="description".*?/>}m].to_s, html)
   end
 
+  def test_renders_the_body_as_html_with_an_empty_embedded_stylesheet
+    ['', 'body { color: green; }'].each do |css|
+      xml = xslt(
+        '<xsl:apply-imports/>', '<fb/>',
+        'today' => '2024-09-26T04:04:04Z', 'name' => 'Sample project', 'logo' => '', 'url' => '',
+        'version' => '0.7.0', 'latest-version' => '0.7.0', 'fbe' => '1', 'adless' => 'true',
+        'css-links' => '', 'js-links' => '', 'css' => css, 'js' => ''
+      )
+      page = Nokogiri::HTML5(xml.to_xml)
+      header = page.at_css('body header')
+      refute_nil(header, "The body disappeared with CSS #{css.inspect}")
+      assert_includes(header.text, 'Sample project')
+      assert_equal(css.empty? ? [] : [css], page.css('head > style').map(&:text))
+    end
+  end
+
   def test_counts_the_contributors_in_the_description_by_who
     {
       '<who>1</who></f><f><when>2024-09-01T00:00:00Z</when><award>5</award><who>2</who>' => '2 contributors',
@@ -371,6 +404,23 @@ class TestVitals < Minitest::Test
         xml.xpath('//meta[@name="description"]/@content').to_s, ", #{people}.",
         "The awards of #{tail} must be counted as #{people}"
       )
+    end
+  end
+
+  def test_counts_awards_without_an_id_by_login_in_the_page_descriptions
+    facts = ['', '', '<who>42</who>'].map do |id|
+      "<f>#{id}<who_name>shared-login</who_name><is_human>1</is_human>" \
+        '<when>2024-09-01T00:00:00Z</when><award>5</award></f>'
+    end.join
+    xml = xslt(
+      '<xsl:apply-imports/>', "<fb>#{facts}</fb>",
+      'today' => '2024-09-26T04:04:04Z', 'name' => 'test', 'logo' => 'x', 'url' => 'https://example.com',
+      'version' => '0.0.1', 'latest-version' => '0.0.1', 'fbe' => '0.0.50', 'adless' => 'false',
+      'css-links' => '', 'js-links' => '', 'css' => '', 'js' => ''
+    )
+    assert_equal(2, xml.xpath('//table[@id="awards"]/tbody/tr[not(contains(@class, "sub"))]').size, xml)
+    %w[@name="description" @property="og:description"].each do |attr|
+      assert_includes(xml.at_xpath("//meta[#{attr}]")['content'], '15 total points earned, 2 contributors.')
     end
   end
 
@@ -397,6 +447,14 @@ class TestVitals < Minitest::Test
   def test_names_zerocracy_unless_adless_is_true
     ['', 'False', 'no'].each do |adless|
       assert_includes(generate_vitals_html(adless:), 'supervised by Zerocracy', "adless=#{adless.inspect}")
+    end
+  end
+
+  def test_exposes_the_discipline_average_when_the_badge_image_cannot_be_seen
+    { 14 => '+14.0', -0.02 => '+0.0', 1200 => '+999.0' }.each do |award, shown|
+      page = Nokogiri::HTML(generate_vitals_html(award:))
+      badge = page.at_css('img[src="test-badge.svg"]')
+      assert_equal("Discipline: #{shown} average points per task", badge['alt'])
     end
   end
 
@@ -491,7 +549,7 @@ class TestVitals < Minitest::Test
 
   private
 
-  def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x')
+  def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', award: 14)
     saxon = File.join(__dir__, '../../target/saxon.jar')
     skip("Saxon not built at #{saxon}") unless File.exist?(saxon)
     Dir.mktmpdir do |dir|
@@ -506,7 +564,7 @@ class TestVitals < Minitest::Test
           </f>
           <f>
             <when>2024-07-01T22:22:22Z</when>
-            <award>14</award>
+            <award>#{award}</award>
             <who>526301</who>
             <where>github</where>
             <who_name>yegor256</who_name>
