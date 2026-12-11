@@ -79,24 +79,7 @@
         </path>
         <path fill="url(#b)" d="M0 0h{$width}v{$badgeHeight}H0z"/>
       </g>
-      <xsl:variable name="n">
-        <xsl:choose>
-          <xsl:when test="$avg &gt;= 0">
-            <xsl:text>+</xsl:text>
-          </xsl:when>
-          <xsl:otherwise>
-            <xsl:text>-</xsl:text>
-          </xsl:otherwise>
-        </xsl:choose>
-        <xsl:choose>
-          <xsl:when test="abs($avg) &gt; 999">
-            <xsl:text>999.0</xsl:text>
-          </xsl:when>
-          <xsl:otherwise>
-            <xsl:value-of select="format-number(abs($avg), '0.0')"/>
-          </xsl:otherwise>
-        </xsl:choose>
-      </xsl:variable>
+      <xsl:variable name="n" select="z:badge-label(xs:double($avg))"/>
       <g fill="#fff" text-anchor="middle" font-family="DejaVu Sans,Verdana,Geneva,sans-serif" font-size="{$fontSize}">
         <text x="{$logoWidth + ($leftWidth - $logoWidth) div 2}" y="{$badgeHeight - $fontSize div 2}" fill="#010101" fill-opacity=".3" text-anchor="middle">avg</text>
         <text x="{$logoWidth + ($leftWidth - $logoWidth) div 2}" y="{$badgeHeight - $fontSize div 2 - 1}" text-anchor="middle">avg</text>
