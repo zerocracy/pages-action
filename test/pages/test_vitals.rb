@@ -288,6 +288,14 @@ class TestVitals < Minitest::Test
     assert_includes(css, '@media(max-width:768px){.bylaws .columns{column-count:1}}', 'Phone layout broken')
   end
 
+  def test_preserves_the_proportions_of_a_wide_custom_logo_in_the_header
+    f = File.join(__dir__, '../../target/css/main.css')
+    skip("File not found:  #{f}") unless File.exist?(f)
+    rules = File.read(f)[/header\s+img\s*\{([^}]+)\}/, 1]
+    refute_nil(rules, 'Missing styles for the header logo')
+    assert_match(/(?:\A|;)\s*object-fit:\s*contain\s*(?:;|\z)/, rules)
+  end
+
   def test_moves_the_project_name_away_only_from_the_logo
     f = File.join(__dir__, '../../target/css/main.css')
     skip("File not found:  #{f}") unless File.exist?(f)
