@@ -12,21 +12,29 @@ require_relative '../test__helper'
 class TestVitals < Minitest::Test
   def test_validate_html_via_w3c
     WebMock.enable_net_connect!
-    skip('not online') unless online?
-    html = generate_vitals_html
-    begin
-      v = W3CValidators::NuValidator.new.validate_text(html)
-      errors = v.errors.map { |e| "  Line #{e.line}: #{e.message.strip}" }.join("\n")
-      assert_empty(v.errors, "W3C validation errors:\n#{errors}\n\nHTML:\n#{html}")
-    rescue Net::HTTPFatalError => e
-      raise unless e.response.code == '503'
-      skip('W3C validator unavailable')
-    rescue Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
-           SocketError, Net::OpenTimeout, Net::ReadTimeout,
-           W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
-           OpenSSL::SSL::SSLError
-      skip('W3C validator unavailable')
-    end
+    check_vitals_html
+  end
+
+  def test_validator_skips_when_the_service_is_unavailable
+    error = assert_raises(Minitest::Skip) { validate_response(503) }
+    assert_match(/W3C validator unavailable/, error.message)
+  end
+
+  def test_validator_propagates_internal_server_errors
+    error = assert_raises(Net::HTTPFatalError) { validate_response(500) }
+    assert_equal('500', error.response.code)
+  end
+
+  def test_validator_rejects_an_invalid_document
+    error =
+      assert_raises(Minitest::Assertion) do
+        validate_response(200, [{ type: 'error', message: 'Missing title', lastLine: 1 }])
+      end
+    assert_match(/Missing title/, error.message)
+  end
+
+  def test_validator_accepts_a_valid_document
+    validate_response(200)
   end
 
   def test_fn_index
@@ -493,6 +501,36 @@ class TestVitals < Minitest::Test
   end
 
   private
+
+  def check_vitals_html
+    skip('not online') unless online?
+    html = generate_vitals_html
+    begin
+      v = W3CValidators::NuValidator.new.validate_text(html)
+      errors = v.errors.map { |e| "  Line #{e.line}: #{e.message.strip}" }.join("\n")
+      assert_empty(v.errors, "W3C validation errors:\n#{errors}\n\nHTML:\n#{html}")
+    rescue Net::HTTPFatalError => e
+      raise unless e.response.code == '503'
+      skip('W3C validator unavailable')
+    rescue Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
+           SocketError, Net::OpenTimeout, Net::ReadTimeout,
+           W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
+           OpenSSL::SSL::SSLError
+      skip('W3C validator unavailable')
+    end
+  end
+
+  def validate_response(status, messages = [])
+    WebMock.disable_net_connect!
+    request = stub_request(:post, W3CValidators::NuValidator::MARKUP_VALIDATOR_URI)
+              .with(query: hash_including('out' => 'json'))
+              .to_return(status:, body: { messages: }.to_json, headers: { 'Content-Type' => 'application/json' })
+    define_singleton_method(:online?) { true }
+    define_singleton_method(:generate_vitals_html) { '<!doctype html><title>Vitals</title>' }
+    check_vitals_html
+  ensure
+    assert_requested(request)
+  end
 
   def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x')
     saxon = File.join(__dir__, '../../target/saxon.jar')
