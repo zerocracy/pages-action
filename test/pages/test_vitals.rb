@@ -570,7 +570,9 @@ class TestVitals < Minitest::Test
 
   private
 
-  def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', url: 'https://example.com', award: 14)
+  def generate_vitals_html(
+    adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', url: 'https://example.com', award: 14
+  )
     saxon = File.join(__dir__, '../../target/saxon.jar')
     skip("Saxon not built at #{saxon}") unless File.exist?(saxon)
     Dir.mktmpdir do |dir|
