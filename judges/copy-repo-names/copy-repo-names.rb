@@ -25,6 +25,7 @@ repos =
     next
   end
 
+optional = %w[description language updated_at]
 repos.each do |id, json|
   details = Fbe.fb.query(
     Factbase::Term.new(
@@ -45,14 +46,13 @@ repos.each do |id, json|
     'stars' => json[:stargazers_count] || 0, 'forks' => json[:forks_count] || 0,
     'open_issues' => json[:open_issues_count] || 0
   }
-  %w[description language updated_at].each do |key|
+  optional.each do |key|
     value = json[key.to_sym]
     fields[key] = value unless value.nil? || value.to_s.empty?
   end
   current = details.each.to_a
-  if current.one? && fields.all? { |key, value| current.first[key] == [value] }
-    next if (%w[description language updated_at] - fields.keys).all? { |key| current.first[key].nil? }
-  end
+  properties = fields.keys | optional
+  next if current.one? && properties.all? { |key| current.first[key] == (fields.key?(key) ? [fields[key]] : nil) }
   details.delete!
   d = Fbe.fb.insert
   d.what = 'repo-details'
