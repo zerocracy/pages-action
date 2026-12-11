@@ -4,7 +4,6 @@
 .ONESHELL:
 .PHONY: clean all assets install rake stylelint test entries entry rmi verify
 .SILENT:
-.SECONDARY:
 .DELETE_ON_ERROR:
 .SHELLFLAGS := -x -e -o pipefail -c
 SHELL := bash
@@ -22,6 +21,8 @@ JS_TEST = target/js/test.js
 SAXON = target/saxon.jar
 XMLRESOLVER = target/xmlresolver-6.1.1.jar target/xmlresolver-6.1.1-data.jar
 PAGES_ACTION_VERSION ?= 0.0.0
+
+.SECONDARY: $(FBS) $(patsubst target/fb/%.fb,target/output/%,$(FBS))
 
 export
 
@@ -50,12 +51,16 @@ target/output/%: target/fb/%.fb entry.sh html-minifier-config.json Makefile $(XS
 	export INPUT_OUTPUT=target/output/$${fb}
 	./entry.sh
 
-target/html/%.html: target/output/% tests/%.yml
+$(HTMLS:.html=-vitals.html): target/html/%-vitals.html: target/output/% | target/html
+	cp "$</$(@F)" "$@"
+
+$(HTMLS:.html=-badge.svg): target/html/%-badge.svg: target/output/% | target/html
+	cp "$</$(@F)" "$@"
+
+target/html/%.html: target/output/% tests/%.yml target/html/%-vitals.html target/html/%-badge.svg
 	n=$$(basename "$@")
 	n=$${n%.*}
 	cp "$$(dirname "$<")/$${n}/$${n}.html" "$$(dirname "$@")/$${n}.html"
-	cp "$$(dirname "$<")/$${n}/$${n}-vitals.html" "$$(dirname "$@")/$${n}-vitals.html"
-	cp "$$(dirname "$<")/$${n}/$${n}-badge.svg" "$$(dirname "$@")/$${n}-badge.svg"
 	xpaths=$$( ruby -e 'require "yaml"; YAML.load_file(ARGV[0], permitted_classes: [Time])[0]["xpaths"].split("\n").each { |x| puts x }' "tests/$${n}.yml" )
 	while IFS= read -r xpath; do
 		xmllint --xpath "$${xpath}" "$$(dirname "$<")/$${n}/$${n}-vitals.html" > /dev/null
@@ -82,7 +87,7 @@ stylelint: sass/*.scss
 $(CSS): sass/*.scss stylelint Makefile | target/css
 	sass --no-source-map --style=compressed --no-quiet --stop-on-error --no-charset sass/main.scss "$@"
 
-$(JS): js/*.js eslint.config.js Makefile | target/js
+$(JS): js/*.js js eslint.config.js Makefile | target/js
 	eslint js/*.js
 	uglifyjs js/*.js > "$@"
 
@@ -116,7 +121,7 @@ install: $(SAXON) | target
 	./makes/install.sh
 
 entry: target/docker-image.txt target/fb/simple.fb
-	./makes/entry-in-docker.sh "$$(cat target/docker-image.txt)"
+	./makes/entry-in-docker.sh "$$(cat target/docker-image.txt)" "$(MAKE_COMMAND)"
 
 rmi: target/docker-image.txt
 	img=$$(cat $<)

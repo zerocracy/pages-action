@@ -7,6 +7,34 @@ require 'English'
 require_relative '../test__helper'
 
 class TestQoSection < Minitest::Test
+  def test_exposes_the_selected_chart_series_by_plotted_week
+    xml = xslt(
+      <<~XSL,
+        <r><xsl:call-template name="qo-section">
+          <xsl:with-param name="what" select="'quality-of-service'"/>
+          <xsl:with-param name="title" select="'QoS'"/>
+        </xsl:call-template></r>
+      XSL
+      <<~XML,
+        <fb>
+          <f><when>2024-07-01T12:00:00Z</when><what>quality-of-service</what><n_composite>0</n_composite></f>
+          <f><when>2024-07-05T12:00:00Z</when><what>quality-of-service</what><n_issue_lifetime>2</n_issue_lifetime></f>
+          <f><when>2024-07-08T12:00:00Z</when><what>quality-of-service</what><n_issue_lifetime>3</n_issue_lifetime></f>
+        </fb>
+      XML
+      'today' => '2024-07-09T00:00:00Z'
+    )
+    table = xml.at_xpath('//details[@id="quality-of-service-lines"]/table')
+    refute_nil(table, xml)
+    assert_equal('Chart values', table.at_xpath('caption').text)
+    assert_equal(%w[Week Value], table.xpath('thead/tr/th[@scope="col"]').map(&:text))
+    refute_nil(table.at_xpath('tbody'), xml)
+    data = xml.at_xpath('//script').text
+    assert_includes(data, "fullDates:['5 JUL 2024','8 JUL 2024']")
+    assert_includes(data, 'data:[0,null]')
+    assert_includes(data, 'data:[2,3]')
+  end
+
   def test_places_the_line_picker_beside_its_chart
     xml = xslt(
       "<r><xsl:call-template name='qo-section'>" \
