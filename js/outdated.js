@@ -82,7 +82,7 @@ function displayOutdatedWarning() {
     const message = `This page was generated ${formatRelativeTime(age, new Date(time))}. The information is most probably outdated.`;
     if (warning.length === 0) {
       $('footer').prepend(`<p id="page-outdated-warning" class='red'>${message}</p>`);
-    } else {
+    } else if (warning.text() !== message) {
       warning.text(message);
     }
   } else if (warning.length > 0) {
@@ -105,7 +105,9 @@ function updateTimeDisplay() {
     const timeDiff = currentDate - publishedDate;
     const startDate = new Date(publishedDate);
     const relativeTime = formatRelativeTime(timeDiff, startDate);
-    $element.text(relativeTime);
+    if ($element.text() !== relativeTime) {
+      $element.text(relativeTime);
+    }
   });
 }
 
