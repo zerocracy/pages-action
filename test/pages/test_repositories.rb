@@ -6,6 +6,25 @@
 require_relative '../test__helper'
 
 class TestRepositories < Minitest::Test
+  def test_uses_one_stored_value_for_each_repository_field
+    fields = {
+      repository_name: %w[example/library example/archive], description: ['Primary library', 'Former name'],
+      stars: [1, 17], forks: [2, 9], language: %w[Ruby Python], open_issues: [1, 8],
+      updated_at: %w[2024-10-01T10:00:00Z 2024-10-05T22:00:00Z]
+    }
+    record = fields.map { |key, values| "<#{key}>#{values.map { |v| "<v>#{v}</v>" }.join}</#{key}>" }.join
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='repositories'/></r>",
+      "<fb><f><what>repo-details</what>#{record}</f></fb>"
+    )
+    row = xml.at_xpath('//li')
+    assert_equal('https://github.com/example/library', row.at_xpath('a')['href'])
+    expected = 'example/library Primary library [ 1 star · 2 forks · Ruby · 1 open issue or pull request · ' \
+               'updated 2024-10-01 ]'
+    assert_equal(expected, row.text.strip)
+    assert_equal('2024-10-01T10:00:00Z', row.at_xpath('time')['datetime'])
+  end
+
   def test_shows_only_available_figures_for_repositories
     facts =
       ['', '<stars>0</stars><open_issues>1</open_issues>'].each_with_index.map do |fields, i|
@@ -33,6 +52,15 @@ class TestRepositories < Minitest::Test
     )
     text = xml.xpath('//li[not(a)]').map { |li| li.text.strip }
     assert_equal(['org/foreign Compiler [ 3 stars · Ruby · 1 open issue ]', 'org/mixed'], text)
+  end
+
+  def test_labels_each_repository_count_with_its_own_value
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='repositories'/></r>",
+      '<fb><f><what>repo-details</what><repository_name>foo/bar</repository_name>' \
+      '<stars>2</stars><forks>7</forks><open_issues>4</open_issues></f></fb>'
+    )
+    assert_equal('foo/bar [ 2 stars · 7 forks · 4 open issues and pull requests ]', xml.xpath('//li').text.strip)
   end
 
   def test_sorts_repositories_ignoring_case

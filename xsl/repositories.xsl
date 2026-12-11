@@ -18,48 +18,50 @@
         </h2>
         <ul>
           <xsl:for-each select="$repos">
-            <xsl:sort select="lower-case(repository_name)"/>
+            <xsl:sort select="lower-case(z:value(repository_name))"/>
+            <xsl:variable name="repo" select="z:value(repository_name)"/>
+            <xsl:variable name="updated" select="z:value(updated_at)"/>
             <xsl:variable name="github" select="every $source in (where/v, where[not(v)]) satisfies $source='github'"/>
             <li>
               <xsl:choose>
                 <xsl:when test="$github">
-                  <a href="https://github.com/{repository_name}">
-                    <xsl:value-of select="repository_name"/>
+                  <a href="https://github.com/{$repo}">
+                    <xsl:value-of select="$repo"/>
                   </a>
                 </xsl:when>
                 <xsl:otherwise>
-                  <xsl:value-of select="repository_name"/>
+                  <xsl:value-of select="$repo"/>
                 </xsl:otherwise>
               </xsl:choose>
-              <xsl:if test="description != ''">
+              <xsl:if test="z:value(description) != ''">
                 <xsl:text> </xsl:text>
-                <xsl:value-of select="description"/>
+                <xsl:value-of select="z:value(description)"/>
               </xsl:if>
               <xsl:variable name="figures" as="xs:string*">
-                <xsl:if test="normalize-space(stars) != ''">
-                  <xsl:sequence select="z:counted(stars, 'star')"/>
+                <xsl:if test="normalize-space(z:value(stars)) != ''">
+                  <xsl:sequence select="z:counted(z:value(stars), 'star')"/>
                 </xsl:if>
-                <xsl:if test="normalize-space(forks) != ''">
-                  <xsl:sequence select="z:counted(forks, 'fork')"/>
+                <xsl:if test="normalize-space(z:value(forks)) != ''">
+                  <xsl:sequence select="z:counted(z:value(forks), 'fork')"/>
                 </xsl:if>
-                <xsl:if test="normalize-space(language) != ''">
-                  <xsl:sequence select="string(language)"/>
+                <xsl:if test="normalize-space(z:value(language)) != ''">
+                  <xsl:sequence select="z:value(language)"/>
                 </xsl:if>
-                <xsl:if test="normalize-space(open_issues) != ''">
-                  <xsl:variable name="noun" select="if (string(open_issues) = '1') then 'issue or pull request' else 'issues and pull requests'"/>
-                  <xsl:sequence select="if ($github) then concat(open_issues, ' open ', $noun) else z:counted(open_issues, 'open issue')"/>
+                <xsl:if test="normalize-space(z:value(open_issues)) != ''">
+                  <xsl:variable name="noun" select="if (z:value(open_issues) = '1') then 'issue or pull request' else 'issues and pull requests'"/>
+                  <xsl:sequence select="if ($github) then concat(z:value(open_issues), ' open ', $noun) else z:counted(z:value(open_issues), 'open issue')"/>
                 </xsl:if>
               </xsl:variable>
-              <xsl:if test="exists($figures) or normalize-space(updated_at) != ''">
+              <xsl:if test="exists($figures) or normalize-space($updated) != ''">
                 <xsl:text> [ </xsl:text>
                 <xsl:value-of select="string-join($figures, ' · ')"/>
-                <xsl:if test="normalize-space(updated_at) != ''">
+                <xsl:if test="normalize-space($updated) != ''">
                   <xsl:if test="exists($figures)">
                     <xsl:text> · </xsl:text>
                   </xsl:if>
                   <xsl:text>updated </xsl:text>
-                  <time class="relative-time" datetime="{updated_at}" title="{substring(updated_at, 1, 10)}">
-                    <xsl:value-of select="substring(updated_at, 1, 10)"/>
+                  <time class="relative-time" datetime="{$updated}" title="{substring($updated, 1, 10)}">
+                    <xsl:value-of select="substring($updated, 1, 10)"/>
                   </time>
                 </xsl:if>
                 <xsl:text> ]</xsl:text>

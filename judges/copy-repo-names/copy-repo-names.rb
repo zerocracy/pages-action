@@ -3,11 +3,13 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'factbase/syntax'
+require 'factbase/term'
 require 'fbe/fb'
 require 'fbe/octo'
 
 github = '(or (absent where) (and (eq where "github") (not (lt where "github")) (not (gt where "github"))))'
-ids = Fbe.fb.query("(and (exists repository) #{github})").each.flat_map { |f| f['repository'] }.uniq
+ids = Fbe.fb.query("(and (exists repository) #{github})").each.lazy.flat_map { |f| f['repository'] }.uniq.to_a
 return if ids.empty?
 
 repos =
@@ -24,17 +26,26 @@ repos =
   end
 
 repos.each do |id, json|
-  Fbe.fb.query("(and (eq what \"repo-details\") (eq repository #{id.inspect}) #{github})").delete!
-  next if json[:private]
+  Fbe.fb.query(
+    Factbase::Term.new(
+      :and,
+      [
+        Factbase::Term.new(:eq, [:what, 'repo-details']),
+        Factbase::Term.new(:eq, [:repository, id]),
+        Factbase::Syntax.new(github).to_term
+      ]
+    )
+  ).delete!
+  next if json[:private] || json[:full_name].nil? || json[:full_name].empty?
   d = Fbe.fb.insert
   d.what = 'repo-details'
   d.where = 'github'
   d.repository = id
   d.repository_name = json[:full_name]
-  d.description = json[:description].to_s
-  d.stars = json[:stargazers_count]
-  d.forks = json[:forks_count]
-  d.language = json[:language].to_s
-  d.open_issues = json[:open_issues_count]
-  d.updated_at = json[:updated_at]
+  d.description = json[:description] unless json[:description].nil? || json[:description].empty?
+  d.stars = json[:stargazers_count] || 0
+  d.forks = json[:forks_count] || 0
+  d.language = json[:language] unless json[:language].nil? || json[:language].empty?
+  d.open_issues = json[:open_issues_count] || 0
+  d.updated_at = json[:updated_at] unless json[:updated_at].nil? || json[:updated_at].to_s.empty?
 end

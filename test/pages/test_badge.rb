@@ -9,7 +9,6 @@ require_relative '../test__helper'
 
 class TestBadge < Minitest::Test
   def test_validate_svg
-    WebMock.enable_net_connect!
     f = File.join(__dir__, '../../target/html/simple-badge.svg')
     assert_path_exists(f, 'make did not put the badge next to the pages')
     svg = File.read(f)
@@ -154,6 +153,59 @@ class TestBadge < Minitest::Test
       "<fb>#{awards.map { |a| "<f><award>#{a}</award><when>2023-12-01T00:00:00Z</when></f>" }.join}</fb>"
     )
     assert_includes(xml.xpath("//*[local-name()='text']").map(&:text), '+0.7', xml)
+  end
+
+  def test_excludes_non_award_facts_from_average
+    xml = badge_svg(
+      '<fb>' \
+      '<f><what>pmp</what><when>2023-12-01T00:00:00Z</when></f>' \
+      '<f><what>quality-of-service</what><when>2023-12-02T00:00:00Z</when></f>' \
+      '<f><what>quantity-of-deliverables</what><when>2023-12-02T12:00:00Z</when></f>' \
+      '<f><award>12</award><when>2023-12-03T00:00:00Z</when></f>' \
+      '</fb>'
+    )
+    assert_includes(xml.xpath("//*[local-name()='text']").map(&:text), '+12.0', xml)
+  end
+
+  def test_excludes_various_non_award_facts_with_multiple_awards
+    xml = badge_svg(
+      '<fb>' \
+      '<f><what>pmp</what><area>hr</area><when>2023-12-01T00:00:00Z</when></f>' \
+      '<f><what>earned-value</what><ev>100</ev><when>2023-12-05T00:00:00Z</when></f>' \
+      '<f><what>repo-details</what><repository>1</repository><when>2023-12-10T00:00:00Z</when></f>' \
+      '<f><what>reconciliation</what><who>7</who><balance>50</balance><when>2023-12-15T00:00:00Z</when></f>' \
+      '<f><what>dimensions-of-terrain</what><total_stars>10</total_stars><when>2023-12-20T00:00:00Z</when></f>' \
+      '<f><award>10</award><when>2023-12-21T00:00:00Z</when></f>' \
+      '<f><award>-4</award><when>2023-12-22T00:00:00Z</when></f>' \
+      '</fb>'
+    )
+    assert_includes(xml.xpath("//*[local-name()='text']").map(&:text), '+3.0', xml)
+  end
+
+  def test_shows_zero_when_only_non_award_facts_are_present
+    xml = badge_svg(
+      '<fb>' \
+      '<f><what>pmp</what><when>2023-12-01T00:00:00Z</when></f>' \
+      '<f><what>quality-of-service</what><when>2023-12-02T00:00:00Z</when></f>' \
+      '<f><what>who-has-name</what><who>1</who><name>jeff</name><when>2023-12-03T00:00:00Z</when></f>' \
+      '</fb>'
+    )
+    texts = xml.xpath("//*[local-name()='text']").map(&:text)
+    assert_includes(texts, '+0.0', xml)
+    refute_includes(texts, 'NaN', xml)
+  end
+
+  def test_excludes_non_award_facts_across_negative_and_boundary_awards
+    xml = badge_svg(
+      '<fb>' \
+      '<f><what>pmp</what><when>2023-12-01T00:00:00Z</when></f>' \
+      '<f><what>latest-assessment</what><text>ok</text><when>2023-12-10T00:00:00Z</when></f>' \
+      '<f><award>-5</award><when>2023-12-20T00:00:00Z</when></f>' \
+      '<f><award>-15</award><when>2024-01-01T00:00:00</when></f>' \
+      '<f><award>100</award><when>2023-04-15T00:00:00Z</when></f>' \
+      '</fb>'
+    )
+    assert_includes(xml.xpath("//*[local-name()='text']").map(&:text), '-10.0', xml)
   end
 
   private

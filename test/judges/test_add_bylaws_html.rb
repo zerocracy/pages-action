@@ -4,9 +4,23 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'factbase/tallied'
 require_relative '../test__helper'
 
 class TestAddBylawsHtml < Minitest::Test
+  def test_publishing_the_same_bylaws_twice_performs_no_factbase_writes
+    fb = Factbase.new
+    with_formula(fb)
+    load_it('add-bylaws-html', fb)
+    unchanged = Factbase::Tallied.new(fb)
+    load_it('add-bylaws-html', unchanged)
+    assert_predicate(unchanged.churn, :zero?, unchanged.churn.to_s)
+    fb.insert.what = 'bylaws'
+    load_it('add-bylaws-html', fb)
+    assert_equal(1, bylaws(fb))
+    assert_includes(html(fb), '<strong>10</strong>')
+  end
+
   def test_keeps_the_bylaws_when_there_is_nothing_to_build
     fb = Factbase.new
     with_formula(fb)
@@ -18,6 +32,19 @@ class TestAddBylawsHtml < Minitest::Test
     with_formula(fb)
     load_it('add-bylaws-html', fb)
     assert_equal(1, bylaws(fb), fb.to_json)
+  end
+
+  def test_renders_award_formulas_with_indented_operators
+    fb = Factbase.new
+    policy = fb.insert
+    policy.what = 'pmp'
+    policy.area = 'hr'
+    policy.first_bonus = "  (award (give 10 'first'))"
+    policy.second_bonus = "(\n  award (give 20 'second'))"
+    load_it('add-bylaws-html', fb)
+    assert_equal(1, bylaws(fb), fb.to_json)
+    assert_includes(html(fb), '<strong>10</strong>', fb.to_json)
+    assert_includes(html(fb), '<strong>20</strong>', fb.to_json)
   end
 
   def test_keeps_underscores_inside_a_word_of_a_bylaw

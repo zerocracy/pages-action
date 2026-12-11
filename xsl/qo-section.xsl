@@ -58,12 +58,45 @@
             <xsl:text> </xsl:text>
           </canvas>
         </div>
+        <details id="{$what}-lines" hidden="hidden">
+          <summary>
+            <xsl:text>Choose chart lines</xsl:text>
+          </summary>
+          <label>
+            <xsl:text>Chart line </xsl:text>
+            <select>
+              <xsl:text> </xsl:text>
+            </select>
+          </label>
+          <label>
+            <input type="checkbox"/>
+            <xsl:text> Visible</xsl:text>
+          </label>
+          <table>
+            <caption>
+              <xsl:text>Chart values</xsl:text>
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Week</th>
+                <th scope="col">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <xsl:text> </xsl:text>
+            </tbody>
+          </table>
+        </details>
+        <xsl:variable name="ordered" as="element(f)*">
+          <xsl:perform-sort select="$facts/f">
+            <xsl:sort select="z:when(when)"/>
+          </xsl:perform-sort>
+        </xsl:variable>
         <xsl:variable name="js-content">
           <xsl:text>$(function(){qo_render('</xsl:text>
           <xsl:value-of select="$what"/>
           <xsl:text>',{labels:[</xsl:text>
-          <xsl:for-each select="$facts/f">
-            <xsl:sort select="z:when(when)" order="ascending"/>
+          <xsl:for-each select="$ordered">
             <xsl:if test="position() &gt; 1">
               <xsl:text>,</xsl:text>
             </xsl:if>
@@ -72,8 +105,7 @@
             <xsl:text>'</xsl:text>
           </xsl:for-each>
           <xsl:text>],fullDates:[</xsl:text>
-          <xsl:for-each select="$facts/f">
-            <xsl:sort select="z:when(when)" order="ascending"/>
+          <xsl:for-each select="$ordered">
             <xsl:if test="position() &gt; 1">
               <xsl:text>,</xsl:text>
             </xsl:if>
@@ -110,8 +142,7 @@
               <xsl:text>,hidden:true</xsl:text>
             </xsl:if>
             <xsl:text>,data:[</xsl:text>
-            <xsl:for-each select="$facts/f">
-              <xsl:sort select="z:when(when)" order="ascending"/>
+            <xsl:for-each select="$ordered">
               <xsl:if test="position() &gt; 1">
                 <xsl:text>,</xsl:text>
               </xsl:if>

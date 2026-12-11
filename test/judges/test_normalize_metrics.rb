@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'factbase/tallied'
 require 'time'
 require_relative '../test__helper'
 
@@ -77,6 +78,66 @@ class TestNormalizeMetrics < Minitest::Test
     end
     load_it('normalize-metrics', fb)
     assert_equal([0.0, 0.0], fb.query('(always)').each.map { |f| f['n_some_issue_lifetime'].first })
+  end
+
+  def test_uses_raw_samples_when_the_reported_average_is_unusable
+    fb = Factbase.new
+    facts =
+      [Float::NAN, 'unknown', 20].map.with_index do |average, day|
+        sample = fb.insert
+        sample._id = day + 1
+        sample.what = 'quality-of-service'
+        sample.when = Time.utc(2024, 1, day + 1)
+        sample.average_issue_lifetime = average
+        sample.some_issue_lifetime = 10 * (day + 1)
+        sample
+      end
+    load_it('normalize-metrics', fb)
+    assert_equal([0.0], facts[0]['n_some_issue_lifetime'])
+    assert_equal([1.0], facts[1]['n_some_issue_lifetime'])
+    assert_nil(facts[0]['n_average_issue_lifetime'])
+    assert_nil(facts[1]['n_average_issue_lifetime'])
+    assert_nil(facts[2]['n_some_issue_lifetime'])
+    assert_equal([0.0], facts[2]['n_average_issue_lifetime'])
+    tallied = Factbase::Tallied.new(fb)
+    load_it('normalize-metrics', tallied)
+    assert_predicate(tallied.churn, :zero?, tallied.churn.to_s)
+  end
+
+  def test_cleans_stale_sample_values_when_the_average_is_unusable
+    normalized =
+      [nil, 'bad', 0, 10].map do |raw|
+        fb = Factbase.new
+        fact = fb.insert
+        fact._id = 1
+        fact.what = 'quality-of-service'
+        fact.when = Time.utc(2024, 1, 1)
+        fact.average_issue_lifetime = 'unknown'
+        fact.some_issue_lifetime = raw unless raw.nil?
+        fact.n_some_issue_lifetime = 0.5
+        load_it('normalize-metrics', fb)
+        fb.query('(eq _id 1)').each.first['n_some_issue_lifetime']
+      end
+    assert_equal([nil, nil, nil, [0.0]], normalized)
+  end
+
+  def test_validates_only_the_first_value_of_scalar_metrics_and_all_values_of_raw_samples
+    fb = Factbase.new
+    [10.0, 20.0].each_with_index do |value, day|
+      fact = fb.insert
+      fact.what = 'quality-of-service'
+      fact.when = Time.utc(2024, 1, day + 1)
+      [value, Float::NAN].each { |number| fact.average_issue_lifetime = number }
+      fact.some_issue_lifetime = 42.0
+      [value, Float::INFINITY].each { |number| fact.some_review_time = number }
+    end
+    load_it('normalize-metrics', fb)
+    rows = fb.query('(always)').each.sort_by(&:when)
+    assert_equal([[0.0], [1.0]], rows.map { |row| row['n_average_issue_lifetime'] }, fb.to_json)
+    rows.each do |row|
+      assert_nil(row['n_some_issue_lifetime'], fb.to_json)
+      assert_nil(row['n_some_review_time'], fb.to_json)
+    end
   end
 
   def test_skips_non_finite_and_non_numeric_metric_values

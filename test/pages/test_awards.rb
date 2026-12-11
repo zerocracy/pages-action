@@ -3,12 +3,27 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'json'
 require 'loog'
 require 'nokogiri'
+require 'open3'
 require 'qbash'
 require_relative '../test__helper'
 
 class TestAwards < Minitest::Test
+  def test_uses_the_first_nonblank_value_of_an_identity_name
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      '<fb><f><what>who-has-name</what><who>42</who>' \
+      '<name><v> </v><v>alice</v><v>secondary</v></name></f>' \
+      '<f><who>42</who><award>5</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f></fb>',
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    link = xml.at_xpath('//tbody/tr/td[@class="avatar"]/a')
+    assert_equal('https://github.com/alice', link['href'], xml)
+    assert_equal('@alice', link.at_xpath('img')['alt'], xml)
+  end
+
   def test_keeps_the_known_login_when_a_newer_identity_has_no_name
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -128,6 +143,11 @@ class TestAwards < Minitest::Test
     rows = xml.xpath('//table[@id="awards"]/tbody/tr[not(contains(@class, "sub"))]')
     assert_equal(2, rows.size, xml)
     assert_equal([40, 60], rows.map { |row| row.at_xpath('./td[last()]').text.to_i }.sort, xml)
+    rows.each do |row|
+      details = toggled_rows(xml, row.at_xpath('./td[2]/a[@onclick]'))
+      assert_equal(1, details.size, xml)
+      assert_equal(row.at_xpath('./td[last()]').text.strip, details.first.at_xpath('./td/a | ./td/span').text.strip)
+    end
   end
 
   def test_keeps_reconciliations_separate_when_only_one_user_has_an_id
@@ -674,9 +694,36 @@ class TestAwards < Minitest::Test
     { 'alice' => 2, 'bob' => 1 }.each do |name, count|
       link = xml.xpath("//tbody/tr[td[2][starts-with(normalize-space(.), '@#{name} (')]]/td[2]/a[@onclick]")
       assert_equal(1, link.size, xml)
-      assert_equal("$('.p_#{name}').toggle(); return false;", link.first['onclick'], xml)
-      assert_equal(count, xml.xpath("//tbody/tr[contains(concat(' ', @class, ' '), ' p_#{name} ')]").size, xml)
+      assert_equal(count, toggled_rows(xml, link.first).size, xml)
     end
+  end
+
+  def test_announces_the_state_of_the_award_details_when_the_link_is_toggled
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      '<fb><f><is_human>1</is_human><who>1</who><who_name>jeff</who_name>' \
+      '<award>10</award><when>2024-06-01T00:00:00Z</when></f></fb>',
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    link = xml.at_xpath('//tbody/tr/td[2]/a[@onclick]')
+    assert_equal('false', link['aria-expanded'])
+    script = <<~JS
+      const attrs = { 'aria-expanded': #{link['aria-expanded'].to_json} };
+      const link = {
+        getAttribute: name => attrs[name],
+        setAttribute: (name, value) => { attrs[name] = String(value); }
+      };
+      let visible = false;
+      global.$ = () => ({ toggle() { visible = !visible; } });
+      const click = Function(#{link['onclick'].to_json}).bind(link);
+      for (let n = 0; n < 2; n++) {
+        click();
+        console.log(visible, attrs['aria-expanded']);
+      }
+    JS
+    out, status = Open3.capture2('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    assert_equal(["true true\n", "false false\n"], out.lines)
   end
 
   def test_hides_the_payouts_row_behind_the_same_link
@@ -689,8 +736,7 @@ class TestAwards < Minitest::Test
       'today' => '2026-10-16T12:00:00Z'
     )
     link = xml.xpath("//tbody/tr[td[2][starts-with(normalize-space(.), '@alice (')]]/td[2]/a[@onclick]").first
-    assert_equal("$('.p_alice').toggle(); return false;", link['onclick'], xml)
-    rows = xml.xpath("//tbody/tr[contains(concat(' ', @class, ' '), ' p_alice ')]")
+    rows = toggled_rows(xml, link)
     assert_equal(2, rows.size, xml)
     assert_includes(rows.map { |tr| tr.xpath('td[2]').text.strip }, 'Payouts:', xml)
     assert_equal(['display: none;'] * 2, rows.map { |tr| tr['style'] }, xml)
@@ -937,6 +983,20 @@ class TestAwards < Minitest::Test
     assert_equal('lazy', img['loading'], xml)
   end
 
+  def test_shows_the_newest_login_when_awards_are_stored_out_of_order
+    facts = [%w[new-login 2024-06-01], %w[old-login 2024-05-30]].map do |login, date|
+      "<f><who>42</who><who_name>#{login}</who_name><award>5</award>" \
+        "<is_human>1</is_human><when>#{date}T00:00:00Z</when></f>"
+    end.join
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>", "<fb>#{facts}</fb>",
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    link = xml.at_xpath('//table[@id="awards"]/tbody/tr/td/span/a')
+    assert_equal('@new-login', link.text)
+    assert_equal('https://github.com/new-login', link['href'])
+  end
+
   def test_keeps_who_name_when_last_fact_in_group_lacks_it
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -955,5 +1015,13 @@ class TestAwards < Minitest::Test
     assert_equal('https://github.com/alice.png?size=64', img['src'], xml)
     assert_equal('@alice', img['alt'], xml)
     assert_equal('@alice', xml.at_xpath('//td//a[@href="https://github.com/alice" and text()="@alice"]').text, xml)
+  end
+
+  private
+
+  def toggled_rows(xml, link)
+    selector = link['onclick'][/\A\$\('(\.[\w-]+)'\)\.toggle\(\);/, 1]
+    refute_nil(selector, xml)
+    xml.css(selector)
   end
 end
