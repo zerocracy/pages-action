@@ -7,7 +7,7 @@ require 'factbase/term'
 require 'fbe/fb'
 require 'fbe/octo'
 
-ids = Fbe.fb.query('(exists repository)').each.flat_map { |f| f['repository'] }.uniq
+ids = Fbe.fb.query('(exists repository)').each.lazy.flat_map { |f| f['repository'] }.uniq.to_a
 return if ids.empty?
 
 repos =
