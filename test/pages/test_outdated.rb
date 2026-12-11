@@ -14,6 +14,7 @@ class TestOutdated < Minitest::Test
 
   def test_writes_relative_time_to_each_timestamp_element
     script = [
+      'let writes = 0;',
       'const OriginalDate = Date;',
       'global.Date = class extends OriginalDate {',
       "  constructor(...args) { super(...(args.length ? args : ['2026-10-04T12:00:00Z'])); }",
@@ -29,16 +30,20 @@ class TestOutdated < Minitest::Test
       '  }',
       '  return {',
       "    attr: (name) => name === 'datetime' ? arg.datetime : undefined,",
-      '    text: (value) => { arg.text = value; }',
+      '    text: (value) => {',
+      '      if (value === undefined) { return arg.text; }',
+      '      writes += 1; arg.text = value;',
+      '    }',
       '  };',
       '};',
       File.read(File.join(__dir__, '../../js/outdated.js')),
       'updateTimeDisplay();',
-      'process.stdout.write(JSON.stringify(elements.map(element => element.text)));'
+      'updateTimeDisplay();',
+      'process.stdout.write(JSON.stringify([elements.map(element => element.text), writes]));'
     ].join("\n")
     out, status = Open3.capture2({ 'TZ' => 'UTC' }, 'node', '-e', script)
     assert_predicate(status, :success?, out)
-    assert_equal(['2 days ago', 'one hour ago'], JSON.parse(out))
+    assert_equal([['2 days ago', 'one hour ago'], 2], JSON.parse(out))
   end
 
   def test_counts_a_month_that_ends_on_the_last_day_of_a_shorter_month
