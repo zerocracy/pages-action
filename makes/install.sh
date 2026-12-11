@@ -16,6 +16,6 @@ fi
 npm --no-color install --no-save @eslint/js@10.0.1
 npm --no-color install -g eslint@10.16.0
 npm --no-color install -g uglify-js@3.19.3
-npm --no-color install -g sass@1.108.2
+npm --no-color install -g sass@1.109.0
 npm --no-color install -g stylelint@18.2.0 stylelint-config-standard@41.1.0
-npm --no-color install -g html-minifier@5.5.2
+npm --no-color install -g html-minifier@5.5.3
