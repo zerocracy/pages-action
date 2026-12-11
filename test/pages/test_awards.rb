@@ -3,12 +3,27 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'json'
 require 'loog'
 require 'nokogiri'
+require 'open3'
 require 'qbash'
 require_relative '../test__helper'
 
 class TestAwards < Minitest::Test
+  def test_uses_the_first_nonblank_value_of_an_identity_name
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      '<fb><f><what>who-has-name</what><who>42</who>' \
+      '<name><v> </v><v>alice</v><v>secondary</v></name></f>' \
+      '<f><who>42</who><award>5</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f></fb>',
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    link = xml.at_xpath('//tbody/tr/td[@class="avatar"]/a')
+    assert_equal('https://github.com/alice', link['href'], xml)
+    assert_equal('@alice', link.at_xpath('img')['alt'], xml)
+  end
+
   def test_keeps_the_known_login_when_a_newer_identity_has_no_name
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -708,6 +723,34 @@ class TestAwards < Minitest::Test
     end
   end
 
+  def test_announces_the_state_of_the_award_details_when_the_link_is_toggled
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      '<fb><f><is_human>1</is_human><who>1</who><who_name>jeff</who_name>' \
+      '<award>10</award><when>2024-06-01T00:00:00Z</when></f></fb>',
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    link = xml.at_xpath('//tbody/tr/td[2]/a[@onclick]')
+    assert_equal('false', link['aria-expanded'])
+    script = <<~JS
+      const attrs = { 'aria-expanded': #{link['aria-expanded'].to_json} };
+      const link = {
+        getAttribute: name => attrs[name],
+        setAttribute: (name, value) => { attrs[name] = String(value); }
+      };
+      let visible = false;
+      global.$ = () => ({ toggle() { visible = !visible; } });
+      const click = Function(#{link['onclick'].to_json}).bind(link);
+      for (let n = 0; n < 2; n++) {
+        click();
+        console.log(visible, attrs['aria-expanded']);
+      }
+    JS
+    out, status = Open3.capture2('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    assert_equal(["true true\n", "false false\n"], out.lines)
+  end
+
   def test_hides_the_payouts_row_behind_the_same_link
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -1002,7 +1045,7 @@ class TestAwards < Minitest::Test
   private
 
   def toggled_rows(xml, link)
-    selector = link['onclick'][/\A\$\('(\.[\w-]+)'\)\.toggle\(\); return false;\z/, 1]
+    selector = link['onclick'][/\A\$\('(\.[\w-]+)'\)\.toggle\(\);/, 1]
     refute_nil(selector, xml)
     xml.css(selector)
   end
