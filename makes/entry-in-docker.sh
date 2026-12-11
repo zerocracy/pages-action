@@ -6,11 +6,18 @@ set -e -o pipefail
 
 img=$1
 
+if ! docker image inspect "${img}" >/dev/null; then
+    "${2:-make}" -W Dockerfile target/docker-image.txt
+    img=$(cat target/docker-image.txt)
+fi
+
 test -e target/fb/simple.fb
 fixture=$(mktemp -d)
 trap 'rm -rf -- "${fixture}"' EXIT
 cp -- target/fb/simple.fb "${fixture}/simple.fb"
 mkdir -p target/fb/pages
+# Only this Docker run may supply the simple fixture outputs checked by make verify.
+rm -f -- target/fb/pages/simple{-vitals.html,-badge.svg,.html,.xml,.json,.yaml}
 
 docker run --rm \
     "--user=$(id -u):$(id -g)" \
