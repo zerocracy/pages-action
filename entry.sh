@@ -383,13 +383,13 @@ echo "Calculating integrity hashes for JS files..."
 declare -a js_urls=(
     "https://cdnjs.cloudflare.com/ajax/libs/jquery/3.8.0/jquery.min.js"
     "https://cdnjs.cloudflare.com/ajax/libs/jquery.tablesorter/2.32.0/js/jquery.tablesorter.min.js"
-    "https://cdn.jsdelivr.net/npm/chart.js@4.6.2"
+    "https://cdn.jsdelivr.net/npm/chart.js@4.6.3"
     "https://unpkg.com/chroma-js@3.3.0/dist/chroma.min.cjs"
 )
 declare -a js_hashes=(
     "y+mmtWM/UTOfSHNDviSCB4KK3sjOB+d26CdhTfXdfo+iil53SyrMmplvPuHHGfaD"
     "ArwQRauoLx1SFi62tbVaz0/5G73uk4P9LSFlRxe0JBRcw1DuzgAFIt0EG8XNtHXp"
-    "wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0"
+    "15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE"
     "nk/jR5bDKx9yxoGjXnZnxJXXfH4DIVbww1bwAPSk31/1Ec/PX0PIKVszDvWMP8A5"
 )
 js_links=""
