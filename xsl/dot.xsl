@@ -75,9 +75,9 @@
           <xsl:sort select="." data-type="text"/>
           <xsl:variable name="n" select="."/>
           <tr>
-            <td class="ff">
+            <th scope="row" class="ff">
               <xsl:value-of select="$n"/>
-            </td>
+            </th>
             <xsl:for-each select="$weekly">
               <xsl:variable name="measurement" select="*[name()=$n]"/>
               <td class="ff right">
