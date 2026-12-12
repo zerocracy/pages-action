@@ -301,6 +301,11 @@ else
 fi
 options+=("--option=today=${INPUT_TODAY}")
 
+enriched=${INPUT_FACTBASE}
+if [ ! -w "${enriched}" ]; then
+    enriched="${staging}/.enriched.fb"
+    cat < "${INPUT_FACTBASE}" > "${enriched}"
+fi
 run_judges "${gopts[@]}" update \
     --shuffle= \
     --no-log \
@@ -309,7 +314,7 @@ run_judges "${gopts[@]}" update \
     --timeout "${timeout}" \
     --max-cycles 1 \
     "${options[@]}" \
-    "${SELF}/judges/" "${INPUT_FACTBASE}"
+    "${SELF}/judges/" "${enriched}"
 # @todo #799:30min Hide the properties named in "hidden" from the dumps too.
 #  The "hidden" option only reaches the HTML stylesheet of "judges print", so a
 #  property named there still stands in the XML, the JSON and the YAML, and the
@@ -321,7 +326,7 @@ run_judges "${gopts[@]}" print \
     --columns "${INPUT_COLUMNS}" \
     --highlighted "${INPUT_HIGHLIGHTED}" \
     --hidden "${INPUT_HIDDEN}" \
-    "${INPUT_FACTBASE}" \
+    "${enriched}" \
     "${staging}/${name}.rich.xml"
 
 logo=${INPUT_LOGO}
