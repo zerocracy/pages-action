@@ -9,21 +9,25 @@ require 'time'
 Fbe.fb.txn do |fb|
   today = $options.today.nil? ? Time.now : Time.parse($options.today)
   assessments =
-    fb.query('(and (eq what "assessment") (exists text) (exists when))').each.to_a.select do |a|
-      a['when'].min <= today && !a.text.to_s.strip.empty?
+    fb.query('(and (eq what "assessment") (exists text) (exists when))').each.filter_map do |a|
+      stamp = a['when'].min
+      next if stamp > today
+      text = a['text'].find { |value| !value.to_s.strip.empty? }
+      [stamp, text] unless text.nil?
     end
   summaries = fb.query('(eq what "latest-assessment")')
-  latest = assessments.max_by { |assessment| assessment['when'].min }
+  latest = assessments.max_by(&:first)
   current = summaries.each.to_a
   if latest && current.one?
-    expected = { 'text' => latest.text, 'when' => latest['when'].min, 'total' => assessments.size }
+    expected = { 'text' => latest.last, 'when' => latest.first, 'total' => assessments.size }
     next if expected.all? { |key, value| current.first[key] == [value] }
   end
   summaries.delete!
   next unless latest
+  stamp, text = latest
   f = fb.insert
   f.what = 'latest-assessment'
-  f.text = latest.text
-  f.when = latest['when'].min
+  f.text = text
+  f.when = stamp
   f.total = assessments.size
 end
