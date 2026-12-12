@@ -19,12 +19,81 @@
     <xsl:variable name="words" select="tokenize($line, '_')"/>
     <xsl:value-of select="string-join(for $word in $words return concat(upper-case(substring($word, 1, 1)), substring($word, 2)), ' ')"/>
   </xsl:function>
+  <xsl:function name="z:source-mean" as="xs:decimal?">
+    <xsl:param name="point" as="element()"/>
+    <xsl:variable name="source" select="$point/../*[name() = substring-after(name($point), 'n_')][1]"/>
+    <xsl:variable name="all" select="($source/v, $source[not(v)])"/>
+    <xsl:variable name="values" select="if (starts-with(name($point), 'n_some_')) then $all else $all[1]"/>
+    <xsl:variable name="numbers" as="xs:decimal*">
+      <xsl:for-each select="$values[not(@t) or @t = ('I', 'F')]">
+        <xsl:sequence select="if (not(@t = 'F') and . castable as xs:decimal) then xs:decimal(.) else for $v in z:num(.) return xs:decimal($v)"/>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:sequence select="if (count($values) = count($numbers)) then avg($numbers) else ()"/>
+  </xsl:function>
+  <xsl:function name="z:share-baseline" as="xs:boolean">
+    <!-- Older exports normalized these representations independently. Verify the stored ratios before joining them. -->
+    <xsl:param name="points" as="element()+"/>
+    <xsl:param name="earlier" as="element(f)*"/>
+    <xsl:variable name="samples" as="element(s)*">
+      <xsl:for-each select="$points">
+        <xsl:variable name="mean" select="z:source-mean(.)"/>
+        <xsl:variable name="ratio" select="z:num(.)"/>
+        <xsl:if test="exists($mean) and exists($ratio)">
+          <s mean="{$mean}" ratio="{$ratio}"/>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:variable name="names" select="distinct-values($points/name())"/>
+    <xsl:variable name="anchor" select="$samples[@ratio != -1 and xs:decimal(@mean) != 0][1]"/>
+    <xsl:variable name="visible" select="for $s in $samples[@ratio = 0] return xs:decimal($s/@mean)[. != 0]"/>
+    <xsl:variable name="prior" select="for $p in $earlier/*[name() = $names and z:num(.) = 0] return z:source-mean($p)[. != 0]"/>
+    <xsl:variable name="inferred" select="if ($anchor) then xs:decimal($anchor/@mean) div (1 + xs:decimal(xs:double($anchor/@ratio))) else ()"/>
+    <xsl:variable name="baseline" select="($visible, $prior, $inferred)[1]"/>
+    <xsl:sequence select="if (count($samples) != count($points) or empty($baseline[. != 0])) then false() else every $s in $samples satisfies z:matches-ratio(xs:decimal($s/@mean) - $baseline, $baseline, xs:double($s/@ratio))"/>
+  </xsl:function>
+  <xsl:function name="z:matches-ratio" as="xs:boolean">
+    <xsl:param name="change" as="xs:decimal"/>
+    <xsl:param name="baseline" as="xs:decimal"/>
+    <xsl:param name="ratio" as="xs:double"/>
+    <!-- Decimal division can round a very small change. Check the floating-point quotient as well. -->
+    <xsl:sequence select="if ($ratio = 0) then $change = 0 else $ratio = (xs:double($change div $baseline), xs:double($change) div xs:double($baseline))"/>
+  </xsl:function>
   <xsl:template name="qo-section">
     <xsl:param name="what" as="xs:string"/>
     <xsl:param name="title" as="xs:string"/>
     <xsl:param name="colors" as="xs:string" select="'n_composite:orange'"/>
     <xsl:param name="before"/>
-    <xsl:variable name="raw" select="/fb/f[what=$what and z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P180D')) and z:when(when) &lt;= xs:dateTime($today)]"/>
+    <xsl:variable name="history" select="/fb/f[what=$what and z:when(when) &lt;= xs:dateTime($today)]"/>
+    <xsl:variable name="observations" select="$history[z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P180D'))]"/>
+    <xsl:variable name="paired" as="xs:string*">
+      <xsl:for-each-group select="$observations[$what = ('quality-of-service', 'quantity-of-deliverables')]/*[matches(name(), '^n_(average|some)_')]" group-by="replace(name(), '^n_(average|some)_', '')">
+        <xsl:variable name="points" select="current-group()"/>
+        <xsl:if test="count(distinct-values($points/name())) = 2 and z:share-baseline($points, $history except $observations)">
+          <xsl:sequence select="concat('n_some_', current-grouping-key())"/>
+        </xsl:if>
+      </xsl:for-each-group>
+    </xsl:variable>
+    <xsl:variable name="raw" as="element(f)*">
+      <xsl:for-each select="$observations">
+        <xsl:variable name="samples" select="*[name() = $paired]"/>
+        <xsl:choose>
+          <xsl:when test="empty($samples)">
+            <xsl:sequence select="."/>
+          </xsl:when>
+          <xsl:otherwise>
+            <f>
+              <xsl:copy-of select="when | (*[starts-with(name(), 'n_')] except $samples)"/>
+              <xsl:for-each select="$samples">
+                <xsl:element name="{replace(name(), '^n_some_', 'n_average_')}">
+                  <xsl:copy-of select="@* | node()"/>
+                </xsl:element>
+              </xsl:for-each>
+            </f>
+          </xsl:otherwise>
+        </xsl:choose>
+      </xsl:for-each>
+    </xsl:variable>
     <xsl:variable name="facts">
       <xsl:for-each-group select="$raw" group-by="z:iso-week(z:when(when))">
         <xsl:variable name="week" select="current-group()"/>

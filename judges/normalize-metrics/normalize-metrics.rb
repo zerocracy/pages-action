@@ -34,18 +34,22 @@ end
   start = {}
   facts.each do |f|
     fresh = {}
+    obsolete = []
     f.all_properties.each do |prop|
       next unless fits?(f, prop)
       current = value(f, prop)
-      baseline = start[prop] ||= current
-      next if baseline.zero?
-      ratio = ((current - baseline) / baseline).to_f
-      next unless ratio.finite?
-      fresh["n_#{prop}"] = ratio
+      source, baseline = start[prop.sub(/\Asome_/, 'average_')] ||= [prop, current]
+      ratio = baseline.zero? ? nil : ((current - baseline) / baseline).to_f
+      if ratio&.finite?
+        fresh["n_#{prop}"] = ratio
+      elsif source != prop && f["n_#{prop}"]
+        obsolete << "n_#{prop}"
+      end
     end
-    obsolete =
+    obsolete |=
       f.all_properties.select do |prop|
-        prop.start_with?('n_some_') && !fresh.key?(prop) && !f["average_#{prop.delete_prefix('n_some_')}"].nil?
+        (prop.start_with?('n_some_') && !fresh.key?(prop) && !f["average_#{prop.delete_prefix('n_some_')}"].nil?) ||
+          (prop.start_with?('n_average_') && fresh.key?("n_some_#{prop.delete_prefix('n_average_')}"))
       end
     unless obsolete.empty?
       Fbe.delete(f, *obsolete)
