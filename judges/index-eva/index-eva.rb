@@ -17,11 +17,10 @@ Fbe.fb.query(
   (and
     #{common}
     (exists ac)
-    (not (eq ac 0))
     (absent n_cpi))
   "
 ).each do |f|
-  f.n_cpi = (f.ev.to_r / f.ac).to_f
+  f.n_cpi = (f.ev.to_r / f.ac).to_f unless f.ac.zero?
 end
 
 Fbe.fb.query(
@@ -29,9 +28,8 @@ Fbe.fb.query(
   (and
     #{common}
     (exists pv)
-    (not (eq pv 0))
     (absent n_spi))
   "
 ).each do |f|
-  f.n_spi = (f.ev.to_r / f.pv).to_f
+  f.n_spi = (f.ev.to_r / f.pv).to_f unless f.pv.zero?
 end
