@@ -428,6 +428,7 @@
             <xsl:choose>
               <xsl:when test="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:in-week(z:when(when), $week)]">
                 <xsl:for-each select="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:in-week(z:when(when), $week)]">
+                  <xsl:sort select="z:when(when)"/>
                   <xsl:if test="position() &gt; 1">
                     <br/>
                   </xsl:if>

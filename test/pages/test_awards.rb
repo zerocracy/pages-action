@@ -766,6 +766,21 @@ class TestAwards < Minitest::Test
     assert_equal('0', xml.xpath('/td/@data-text').to_s, xml)
   end
 
+  def test_orders_the_payouts_within_a_week_by_their_actual_instants
+    payouts = [['2024-06-05T09:00:00Z', 20], ['2024-06-05T10:00:00+02:00', 10]].map do |stamp, amount|
+      "<f><what>reconciliation</what><who>42</who><who_name>alice</who_name><when>#{stamp}</when>" \
+        "<since>2024-05-20T00:00:00Z</since><awarded>40</awarded><payout>#{amount}</payout><balance>5</balance></f>"
+    end.join
+    award = '<f><who>42</who><who_name>alice</who_name><is_human>1</is_human>' \
+            '<when>2024-06-03T12:00:00Z</when><award>4</award></f>'
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>", "<fb>#{award}#{payouts}</fb>",
+      'today' => '2024-06-06T00:00:00Z'
+    )
+    row = xml.at_xpath('//tbody/tr[td[2][normalize-space(.)="Payouts:"]]')
+    assert_equal(%w[10 20], row.xpath('td/span[@title]').map(&:text), xml)
+  end
+
   def test_prints_since_dates_without_timezone
     [
       '<fb/>',
