@@ -11,6 +11,32 @@ require 'qbash'
 require_relative '../test__helper'
 
 class TestAwards < Minitest::Test
+  def test_keeps_award_sources_and_payouts_available_in_the_static_report
+    xml = xslt(
+      '<xsl:apply-imports/>', <<~XML,
+        <fb>
+          <f><who>42</who><who_name>alice</who_name><is_human>1</is_human><when>2024-06-04T00:00:00Z</when>
+            <why>Fixed the release notes</why><award>12</award><href>https://github.com/acme/service/issues/12</href></f>
+          <f><what>reconciliation</what><who>42</who><since>2024-06-01T00:00:00Z</since>
+            <payout>5</payout><awarded>12</awarded><balance>7</balance><when>2024-06-05T00:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-06T00:00:00Z', 'name' => 'test', 'logo' => '', 'url' => '', 'version' => '1',
+      'latest-version' => '1', 'fbe' => '1', 'adless' => 'true', 'css' => '', 'js' => '',
+      'css-links' => '', 'js-links' => ''
+    )
+    style = xml.xpath('//head/noscript/style').text
+    assert_match(/\.tablesorter-childRow\s*\{\s*display:\s*table-row\s*!important/, style)
+    toggle = xml.at_css('#awards td a[onclick]')
+    assert_equal('1 award', toggle.text)
+    assert_equal(1, toggle.parent.text.scan('1 award').size)
+    assert_includes(xml.at_css(toggle['href']).text, 'Fixed the release notes')
+    children = xml.css('#awards .tablesorter-childRow')
+    assert_includes(children.text, 'Payouts:')
+    assert_includes(children.text, 'Fixed the release notes')
+    assert_equal('https://github.com/acme/service/issues/12', children.at_css('a')['href'])
+  end
+
   def test_uses_the_first_nonblank_value_of_an_identity_name
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
