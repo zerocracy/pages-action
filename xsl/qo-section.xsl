@@ -24,6 +24,7 @@
     <xsl:param name="title" as="xs:string"/>
     <xsl:param name="colors" as="xs:string" select="'n_composite:orange'"/>
     <xsl:param name="before"/>
+    <xsl:variable name="relative" select="$what = ('quality-of-service', 'quantity-of-deliverables')"/>
     <xsl:variable name="raw" select="/fb/f[what=$what and z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P180D')) and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="facts">
       <xsl:for-each-group select="$raw" group-by="z:iso-week(z:when(when))">
@@ -50,6 +51,9 @@
         </p>
       </xsl:when>
       <xsl:otherwise>
+        <xsl:if test="$relative">
+          <p>Values show the change relative to each metric's first measurement. A value of 0 means no change, 0.5 means +50%, and -0.5 means -50%.</p>
+        </xsl:if>
         <xsl:if test="$before != ''">
           <xsl:copy-of select="$before"/>
         </xsl:if>
@@ -79,7 +83,9 @@
             <thead>
               <tr>
                 <th scope="col">Week</th>
-                <th scope="col">Value</th>
+                <th scope="col">
+                  <xsl:value-of select="if ($relative) then 'Relative change' else 'Value'"/>
+                </th>
               </tr>
             </thead>
             <tbody>
