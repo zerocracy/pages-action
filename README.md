@@ -50,7 +50,8 @@ are supposed to be saved to;
 to print in the HTML;
 * `highlighted` (optional) is a comma-separated list of columns to highlight;
 * `hidden` (optional) is a comma-separated list of columns to hide;
-* `today` (optional) is ISO-8601 date-time of today;
+* `today` (optional) sets the ISO-8601 cutoff for evaluating report data.
+  It defaults to the current UTC time.
 * `timeout` (default: `3`) is the maximum number of minutes each judge may run;
   it must be a positive decimal integer no greater than `153722867280912930`;
 * `lifetime` (default: `5`) is the maximum number of minutes for the entire

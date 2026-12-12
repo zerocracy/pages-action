@@ -27,12 +27,10 @@ echo "vitals should contain #generated-time"
 grep 'id="generated-time"' 'output/test-vitals.html'
 echo "vitals should contain .relative-time"
 grep 'class="relative-time"' 'output/test-vitals.html'
-echo "vitals should contain <time>"
-grep -E '<time.*>on 2024-07-05T00:00:00Z</time>' 'output/test-vitals.html'
-echo "<time> should have the title"
-grep -E '<time.*title="2024-07-05T00:00:00Z".*>.*</time>' 'output/test-vitals.html'
-echo "<time> should have datetime attribute"
-grep -E '<time.*datetime="2024-07-05T00:00:00Z">on 2024-07-05T00:00:00Z</time>' 'output/test-vitals.html'
+echo "vitals should show the configured report cutoff"
+grep -F '<time id="report-cutoff" datetime="2024-07-05T00:00:00Z">2024-07-05T00:00:00Z</time>' 'output/test-vitals.html'
+echo "the generated time should include its title, datetime and visible date"
+grep -E '<time id="generated-time"[^>]*title="[^"]+"[^>]*datetime="[^"]+">on [^<]+</time>' 'output/test-vitals.html'
 echo "vitals should contain <footer>"
 grep -E '<footer.*>' 'output/test-vitals.html'
 
