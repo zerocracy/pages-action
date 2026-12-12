@@ -78,9 +78,9 @@ function qo_render(canvas, data) {
             label: function(item) {
               const value = item.parsed.y;
               const notation = String(value).includes('e') ? 'scientific' : 'standard';
-              const text = value.toLocaleString(item.chart.options.locale, {
+              const text = value?.toLocaleString(item.chart.options.locale, {
                 maximumSignificantDigits: 17, notation
-              });
+              }) ?? 'No observation';
               return item.dataset.label ? `${item.dataset.label}: ${text}` : text;
             },
             title: function(items) {

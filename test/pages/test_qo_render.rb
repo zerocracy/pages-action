@@ -52,13 +52,14 @@ class TestQoRender < Minitest::Test
   end
 
   def test_tooltips_distinguish_small_changes_in_the_observed_value
-    values = [0, 0.0002, -0.0002, 0.5001, 10_001.25, 1.0e-80]
+    values = [0, 0.0002, -0.0002, 0.5001, 10_001.25, 1.0e-80, nil]
     labels = rendered({}, <<~JS)
       #{values.to_json}.map(value => configuration.options.plugins.tooltip.callbacks.label({
         chart: { options: { locale: 'en-US' } }, dataset: { label: 'Total Issues' }, parsed: { y: value }
       }))
     JS
-    assert_equal(%w[0 0.0002 -0.0002 0.5001 10,001.25 1E-80].map { |value| "Total Issues: #{value}" }, labels)
+    expected = %w[0 0.0002 -0.0002 0.5001 10,001.25 1E-80] + ['No observation']
+    assert_equal(expected.map { |value| "Total Issues: #{value}" }, labels)
   end
 
   def test_falls_back_to_the_axis_label_without_full_dates
