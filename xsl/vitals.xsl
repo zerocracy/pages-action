@@ -395,6 +395,9 @@
                 <button type="button" data-text="[![discipline]({$url}/{$name}-badge.svg)]({$url}/{$name}-vitals.html)" class="copy">
                   <xsl:text>Copy badge Markdown</xsl:text>
                 </button>
+                <span role="status">
+                  <xsl:text> </xsl:text>
+                </span>
               </xsl:if>
             </p>
           </footer>
