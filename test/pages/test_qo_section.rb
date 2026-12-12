@@ -24,39 +24,38 @@ class TestQoSection < Minitest::Test
     second = fb.query('(eq _id 2)').each.first
     assert_equal([1.0], second['n_some_issue_lifetime'])
     assert_nil(second['n_average_issue_lifetime'])
-    xml = xslt(<<~XSL, Factbase::ToXML.new(fb).xml, 'today' => '2024-07-18T00:00:00Z')
-      <r><xsl:call-template name="qo-section">
-        <xsl:with-param name="what" select="'quality-of-service'"/>
-        <xsl:with-param name="title" select="'QoS'"/>
-      </xsl:call-template></r>
-    XSL
-    chart = xml.at_xpath('//script').text
-    assert_equal(['Average Issue Lifetime'], chart.scan(/label:'([^']+)'/).flatten)
-    assert_includes(chart, 'data:[0,1,2]')
+    assert_equal({ 'Average Issue Lifetime' => '0,1,2' }, service_series(Factbase::ToXML.new(fb).xml))
   end
 
   def test_keeps_the_latest_weekly_mean_and_preserves_imported_ratios_without_source_values
-    xml = xslt(
-      <<~XSL,
-        <r><xsl:call-template name="qo-section">
-          <xsl:with-param name="what" select="'quality-of-service'"/>
-          <xsl:with-param name="title" select="'QoS'"/>
-        </xsl:call-template></r>
-      XSL
-      <<~XML,
-        <fb><f><what>quality-of-service</what><when>2024-07-01T12:00:00Z</when>
-          <average_issue_lifetime>20</average_issue_lifetime><n_average_issue_lifetime>0</n_average_issue_lifetime>
-          <n_average_review_time>0.2</n_average_review_time></f>
-        <f><what>quality-of-service</what><when>2024-07-03T12:00:00Z</when>
-          <some_issue_lifetime>40</some_issue_lifetime><n_some_issue_lifetime>1</n_some_issue_lifetime>
-          <n_some_review_time>0.8</n_some_review_time></f></fb>
-      XML
-      'today' => '2024-07-05T00:00:00Z'
-    )
-    chart = xml.at_xpath('//script').text
-    series = chart.scan(/label:'([^']+)'[^}]*data:\[([^\]]+)\]/).to_h
+    series = service_series(<<~XML)
+      <fb><f><what>quality-of-service</what><when>2024-07-01T12:00:00Z</when>
+        <average_issue_lifetime>20</average_issue_lifetime><n_average_issue_lifetime>0</n_average_issue_lifetime>
+        <n_average_review_time>0.2</n_average_review_time></f>
+      <f><what>quality-of-service</what><when>2024-07-03T12:00:00Z</when>
+        <some_issue_lifetime>40</some_issue_lifetime><n_some_issue_lifetime>1</n_some_issue_lifetime>
+        <n_some_review_time>0.8</n_some_review_time></f></fb>
+    XML
     expected = { 'Average Issue Lifetime' => '1', 'Average Review Time' => '0.2', 'Some Review Time' => '0.8' }
     assert_equal(expected, series)
+  end
+
+  def test_preserves_independent_baselines_in_previously_exported_xml
+    xml = File.read(File.join(__dir__, 'fixtures/qos-independent-baselines.xml'))
+    expected = { 'Average Issue Lifetime' => '0,null,2', 'Some Issue Lifetime' => 'null,0,null' }
+    assert_equal(expected, service_series(xml))
+  end
+
+  def test_checks_a_shared_baseline_outside_the_visible_window
+    series = service_series(<<~XML)
+      <fb><f><what>quality-of-service</what><when>2023-07-01T12:00:00Z</when>
+        <average_review_time>10</average_review_time><n_average_review_time>0</n_average_review_time></f>
+      <f><what>quality-of-service</what><when>2024-07-01T12:00:00Z</when>
+        <some_review_time t="F">1e-16</some_review_time><n_some_review_time>-1</n_some_review_time></f>
+      <f><what>quality-of-service</what><when>2024-07-08T12:00:00Z</when>
+        <average_review_time>0</average_review_time><n_average_review_time>-1</n_average_review_time></f></fb>
+    XML
+    assert_equal({ 'Average Review Time' => '-1,-1' }, series)
   end
 
   def test_exposes_the_selected_chart_series_by_plotted_week
@@ -379,6 +378,16 @@ class TestQoSection < Minitest::Test
   end
 
   private
+
+  def service_series(source)
+    xml = xslt(<<~XSL, source, 'today' => '2024-07-18T00:00:00Z')
+      <r><xsl:call-template name="qo-section">
+        <xsl:with-param name="what" select="'quality-of-service'"/>
+        <xsl:with-param name="title" select="'QoS'"/>
+      </xsl:call-template></r>
+    XSL
+    xml.at_xpath('//script').text.scan(/label:'([^']+)'[^}]*data:\[([^\]]+)\]/).to_h
+  end
 
   def qos_two_weeks
     facts =
