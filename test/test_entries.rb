@@ -17,6 +17,20 @@ class TestEntries < Minitest::Test
     end
   end
 
+  def test_an_entry_reading_standard_input_does_not_consume_the_remaining_entry_paths
+    with_entries do |base|
+      names = %w[one two three]
+      names.each { |name| write_script(base, "entries/#{name}.sh", "cat >/dev/null; echo #{name}") }
+      out, status = run_entries(base)
+      assert_predicate(status, :success?, out)
+      names.each do |name|
+        path = File.join(base, "target/entries-logs/#{name}.sh.txt")
+        assert_path_exists(path, out)
+        assert_equal(name, File.read(path).strip)
+      end
+    end
+  end
+
   def test_propagates_a_discovery_failure
     with_entries do |base|
       write_script(base, 'bin/find', '/usr/bin/find "$@"; exit 13')
