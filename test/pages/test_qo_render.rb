@@ -8,6 +8,11 @@ require 'open3'
 require_relative '../test__helper'
 
 class TestQoRender < Minitest::Test
+  def test_disables_chart_animation_when_the_reader_prefers_reduced_motion
+    refute(rendered({}, 'configuration.options.animation ?? "default"', reduced_motion: true))
+    assert_equal('default', rendered({}, 'configuration.options.animation ?? "default"', reduced_motion: false))
+  end
+
   def test_exposes_the_selected_chart_series_by_plotted_week
     source = File.read(File.join(__dir__, '../../js/qo-section.js'))
     script = <<~JS
@@ -98,16 +103,69 @@ class TestQoRender < Minitest::Test
     assert_equal([['Composite', 'Build MTTR'], false, true, false, [true, true], false], JSON.parse(out))
   end
 
+  def test_updates_motion_preferences_until_the_chart_is_destroyed
+    source = File.read(File.join(__dir__, '../../js/qo-section.js'))
+    script = <<~JS
+      const canvas = { parentNode: { style: {} } };
+      const select = { selectedIndex: 0, add() {}, addEventListener() {} };
+      const checkbox = { addEventListener(_event, fn) { this.change = fn; } };
+      const controls = { querySelector: query => ({ select, input: checkbox })[query] };
+      const listeners = new Set();
+      const motion = { matches: false,
+        addEventListener(event, fn) { if (event === 'change') listeners.add(fn); },
+        removeEventListener(event, fn) { if (event === 'change') listeners.delete(fn); },
+        change(matches) { this.matches = matches; for (const fn of listeners) fn({ matches }); }
+      };
+      global.matchMedia = () => motion;
+      global.document = { createElement: () => ({}), getElementById: id => id === 'qos' ? canvas : controls };
+      let chart;
+      const events = [];
+      global.Chart = class {
+        static defaults = { animation: 'default' };
+        constructor(_ctx, config) {
+          chart = this;
+          this.options = config.options;
+          this.plugins = config.plugins;
+          this.plugins.forEach(plugin => plugin.afterInit?.(this));
+        }
+        stop() { events.push('stop'); }
+        update(mode) { events.push([mode ?? 'default', this.options.animation]); }
+        isDatasetVisible() { return true; }
+        setDatasetVisibility(index, visible) { events.push([index, visible]); }
+        destroy() { this.plugins.forEach(plugin => plugin.afterDestroy?.(this)); }
+      };
+      #{source}
+      qo_render('qos', { datasets: [{ label: 'Composite' }] });
+      events.push(listeners.size);
+      motion.change(true);
+      checkbox.checked = false;
+      checkbox.change();
+      motion.change(false);
+      chart.destroy();
+      events.push(listeners.size);
+      motion.change(true);
+      process.stdout.write(JSON.stringify(events));
+    JS
+    out, status = Open3.capture2('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    assert_equal(
+      [1, 'stop', ['none', false], [0, false], ['default', false], 'stop', %w[none default], 0],
+      JSON.parse(out)
+    )
+  end
+
   private
 
   def title(data, item)
     rendered(data, "configuration.options.plugins.tooltip.callbacks.title([#{item.to_json}])")
   end
 
-  def rendered(data, expression)
+  def rendered(data, expression, reduced_motion: false)
     script = [
       'const canvas = { style: {}, parentNode: { style: {} } };',
       "global.document = { getElementById: (id) => id === 'chart' ? canvas : null };",
+      "const reduced = #{reduced_motion};",
+      "global.matchMedia = (query) => ({ matches: reduced && query === '(prefers-reduced-motion: reduce)' });",
       'let configuration;',
       'global.Chart = class { constructor(_context, config) { configuration = config; } };',
       File.read(File.join(__dir__, '../../js/qo-section.js')),
