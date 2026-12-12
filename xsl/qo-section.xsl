@@ -24,7 +24,36 @@
     <xsl:param name="title" as="xs:string"/>
     <xsl:param name="colors" as="xs:string" select="'n_composite:orange'"/>
     <xsl:param name="before"/>
-    <xsl:variable name="raw" select="/fb/f[what=$what and z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P180D')) and z:when(when) &lt;= xs:dateTime($today)]"/>
+    <xsl:variable name="observations" select="/fb/f[what=$what and z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P180D')) and z:when(when) &lt;= xs:dateTime($today)]"/>
+    <xsl:variable name="paired" as="xs:string*">
+      <!-- Keep imported ratios separate when their source measurements are missing. -->
+      <xsl:for-each-group select="$observations[$what = ('quality-of-service', 'quantity-of-deliverables')]/*[matches(name(), '^n_(average|some)_')]" group-by="replace(name(), '^n_(average|some)_', '')">
+        <xsl:variable name="points" select="current-group()"/>
+        <xsl:if test="count(distinct-values($points/name())) = 2 and (every $p in $points satisfies $p/../*[name() = substring-after(name($p), 'n_')])">
+          <xsl:sequence select="concat('n_some_', current-grouping-key())"/>
+        </xsl:if>
+      </xsl:for-each-group>
+    </xsl:variable>
+    <xsl:variable name="raw" as="element(f)*">
+      <xsl:for-each select="$observations">
+        <xsl:variable name="samples" select="*[name() = $paired]"/>
+        <xsl:choose>
+          <xsl:when test="empty($samples)">
+            <xsl:sequence select="."/>
+          </xsl:when>
+          <xsl:otherwise>
+            <f>
+              <xsl:copy-of select="when | (*[starts-with(name(), 'n_')] except $samples)"/>
+              <xsl:for-each select="$samples">
+                <xsl:element name="{replace(name(), '^n_some_', 'n_average_')}">
+                  <xsl:copy-of select="@* | node()"/>
+                </xsl:element>
+              </xsl:for-each>
+            </f>
+          </xsl:otherwise>
+        </xsl:choose>
+      </xsl:for-each>
+    </xsl:variable>
     <xsl:variable name="facts">
       <xsl:for-each-group select="$raw" group-by="z:iso-week(z:when(when))">
         <xsl:variable name="week" select="current-group()"/>

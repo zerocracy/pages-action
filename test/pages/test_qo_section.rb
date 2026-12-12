@@ -4,9 +4,61 @@
 # SPDX-License-Identifier: MIT
 
 require 'English'
+require 'factbase'
+require 'factbase/to_xml'
 require_relative '../test__helper'
 
 class TestQoSection < Minitest::Test
+  def test_follows_one_mean_when_the_observations_switch_representation
+    fb = Factbase.new
+    [[20, [10, 30]], [nil, [30, 50]], [60, []]].each_with_index do |(average, samples), week|
+      fact = fb.insert
+      fact._id = week + 1
+      fact.what = 'quality-of-service'
+      fact.when = Time.utc(2024, 7, 1 + (7 * week))
+      fact.average_issue_lifetime = average if average
+      fact.n_average_issue_lifetime = 0.25 unless average
+      samples.each { |sample| fact.some_issue_lifetime = sample }
+    end
+    load_it('normalize-metrics', fb)
+    second = fb.query('(eq _id 2)').each.first
+    assert_equal([1.0], second['n_some_issue_lifetime'])
+    assert_nil(second['n_average_issue_lifetime'])
+    xml = xslt(<<~XSL, Factbase::ToXML.new(fb).xml, 'today' => '2024-07-18T00:00:00Z')
+      <r><xsl:call-template name="qo-section">
+        <xsl:with-param name="what" select="'quality-of-service'"/>
+        <xsl:with-param name="title" select="'QoS'"/>
+      </xsl:call-template></r>
+    XSL
+    chart = xml.at_xpath('//script').text
+    assert_equal(['Average Issue Lifetime'], chart.scan(/label:'([^']+)'/).flatten)
+    assert_includes(chart, 'data:[0,1,2]')
+  end
+
+  def test_keeps_the_latest_weekly_mean_and_preserves_imported_ratios_without_source_values
+    xml = xslt(
+      <<~XSL,
+        <r><xsl:call-template name="qo-section">
+          <xsl:with-param name="what" select="'quality-of-service'"/>
+          <xsl:with-param name="title" select="'QoS'"/>
+        </xsl:call-template></r>
+      XSL
+      <<~XML,
+        <fb><f><what>quality-of-service</what><when>2024-07-01T12:00:00Z</when>
+          <average_issue_lifetime>20</average_issue_lifetime><n_average_issue_lifetime>0</n_average_issue_lifetime>
+          <n_average_review_time>0.2</n_average_review_time></f>
+        <f><what>quality-of-service</what><when>2024-07-03T12:00:00Z</when>
+          <some_issue_lifetime>40</some_issue_lifetime><n_some_issue_lifetime>1</n_some_issue_lifetime>
+          <n_some_review_time>0.8</n_some_review_time></f></fb>
+      XML
+      'today' => '2024-07-05T00:00:00Z'
+    )
+    chart = xml.at_xpath('//script').text
+    series = chart.scan(/label:'([^']+)'[^}]*data:\[([^\]]+)\]/).to_h
+    expected = { 'Average Issue Lifetime' => '1', 'Average Review Time' => '0.2', 'Some Review Time' => '0.8' }
+    assert_equal(expected, series)
+  end
+
   def test_exposes_the_selected_chart_series_by_plotted_week
     xml = xslt(
       <<~XSL,

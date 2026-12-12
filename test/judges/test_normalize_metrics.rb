@@ -98,10 +98,27 @@ class TestNormalizeMetrics < Minitest::Test
     assert_nil(facts[0]['n_average_issue_lifetime'])
     assert_nil(facts[1]['n_average_issue_lifetime'])
     assert_nil(facts[2]['n_some_issue_lifetime'])
-    assert_equal([0.0], facts[2]['n_average_issue_lifetime'])
+    assert_equal([1.0], facts[2]['n_average_issue_lifetime'])
     tallied = Factbase::Tallied.new(fb)
     load_it('normalize-metrics', tallied)
     assert_predicate(tallied.churn, :zero?, tallied.churn.to_s)
+  end
+
+  def test_drops_an_old_ratio_when_the_other_representation_establishes_a_zero_baseline
+    fb = Factbase.new
+    first = fb.insert
+    first._id = 1
+    first.what = 'quality-of-service'
+    first.when = Time.utc(2024, 7, 1)
+    first.average_issue_lifetime = 0
+    second = fb.insert
+    second._id = 2
+    second.what = first.what
+    second.when = Time.utc(2024, 7, 8)
+    second.some_issue_lifetime = 20
+    second.n_some_issue_lifetime = 0.0
+    load_it('normalize-metrics', fb)
+    assert_nil(fb.query('(eq _id 2)').each.first['n_some_issue_lifetime'])
   end
 
   def test_cleans_stale_sample_values_when_the_average_is_unusable
