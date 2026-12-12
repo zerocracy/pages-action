@@ -68,8 +68,8 @@ target/html/%.html: target/output/% tests/%.yml target/html/%-vitals.html target
 	for f in $${n} $${n}-vitals; do
 		result=0
 		tidy -e "$$(dirname "$@")/$${f}.html" || result=$$?
-		if [ "$${result}" -eq 2 ]; then
-			echo "$$(dirname "$@")/$${f}.html has errors"
+		if [ "$${result}" -gt 1 ]; then
+			echo "tidy failed for $$(dirname "$@")/$${f}.html (status $${result})" >&2
 			exit 1
 		fi
 	done
