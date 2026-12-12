@@ -90,6 +90,24 @@ class TestQoSection < Minitest::Test
     assert_equal(15, hues.uniq.size, xml)
   end
 
+  def test_keeps_the_last_finite_value_of_a_metric_in_each_week
+    records = [
+      ['2024-07-01', '<n_cpi>0.8</n_cpi><n_spi>1</n_spi>'],
+      ['2024-07-02', '<n_cpi>1.2</n_cpi>'],
+      ['2024-07-05', '<n_cpi>NaN</n_cpi><n_spi>1.5</n_spi>'],
+      ['2024-07-08', '<n_cpi>INF</n_cpi>']
+    ].map { |day, fields| "<f><when>#{day}T00:00:00Z</when><what>earned-value</what>#{fields}</f>" }.join
+    xml = xslt(
+      "<r><xsl:call-template name='qo-section'>" \
+      "<xsl:with-param name='what' select=\"'earned-value'\"/>" \
+      "<xsl:with-param name='title' select=\"'EVA'\"/></xsl:call-template></r>",
+      "<fb>#{records}</fb>", 'today' => '2024-07-09T00:00:00Z'
+    )
+    script = xml.xpath('//script').map(&:content).join
+    assert_match(/label:'CPI',[^}]*data:\[1\.2,null\]/, script)
+    assert_match(/label:'SPI',[^}]*data:\[1\.5,null\]/, script)
+  end
+
   def test_takes_the_latest_value_of_each_metric_within_a_week
     xml = xslt(
       "<r><xsl:call-template name='qo-section'>" \
