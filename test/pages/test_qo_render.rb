@@ -51,6 +51,20 @@ class TestQoRender < Minitest::Test
     assert_equal('3 FEB 2026', title(data, { dataIndex: 1, label: '2/3' }))
   end
 
+  def test_dates_the_point_by_its_own_observation_when_a_week_combines_metrics
+    data = { labels: %w[7/3 7/10], fullDates: ['3 JUL 2024', '10 JUL 2024'] }
+    item = { dataset: { observationDates: ['1 JUL 2024', nil] }, dataIndex: 0, label: '7/3' }
+    assert_equal('1 JUL 2024', title(data, item))
+    assert_equal('10 JUL 2024', title(data, item.merge(dataIndex: 1)))
+  end
+
+  def test_identifies_the_dates_of_coincident_points_from_different_observations
+    data = { labels: ['7/3'], fullDates: ['3 JUL 2024'] }
+    earlier = { dataset: { label: 'Composite', observationDates: ['1 JUL 2024'] }, dataIndex: 0 }
+    later = { dataset: { label: 'Pulls' }, dataIndex: 0 }
+    assert_equal(['Composite: 1 JUL 2024', 'Pulls: 3 JUL 2024'], title(data, earlier, later))
+  end
+
   def test_falls_back_to_the_axis_label_without_full_dates
     assert_equal('2/3', title({ labels: ['2/3'] }, { dataIndex: 0, label: '2/3' }))
   end
@@ -100,8 +114,8 @@ class TestQoRender < Minitest::Test
 
   private
 
-  def title(data, item)
-    rendered(data, "configuration.options.plugins.tooltip.callbacks.title([#{item.to_json}])")
+  def title(data, *items)
+    rendered(data, "configuration.options.plugins.tooltip.callbacks.title(#{items.to_json})")
   end
 
   def rendered(data, expression)
