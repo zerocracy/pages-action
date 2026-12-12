@@ -164,7 +164,7 @@ GEM
       ruby-progressbar
     moments (0.3.0)
     multipart-post (2.4.1)
-    net-http (0.10.0)
+    net-http (0.11.0)
       net-protocol (>= 0.3.0)
       uri (>= 0.11.1)
     net-protocol (0.4.0)
@@ -284,7 +284,7 @@ GEM
     sqlite3 (2.10.2-x86_64-darwin)
     sqlite3 (2.10.2-x86_64-linux-gnu)
     sqlite3 (2.10.2-x86_64-linux-musl)
-    strscan (3.1.8)
+    strscan (3.1.9)
     tago (0.7.0)
     timeout (0.6.1)
     total (0.4.2)
