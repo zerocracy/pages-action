@@ -78,6 +78,7 @@ class TestEntrySize < Minitest::Test
     skip("Saxon not built at #{saxon}") unless File.exist?(saxon)
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p(%w[bin target/css target/js].map { |path| File.join(dir, path) })
+      FileUtils.ln_s(File.join(source, 'makes'), File.join(dir, 'makes'))
       FileUtils.ln_s(File.join(source, 'xsl'), File.join(dir, 'target/xsl'))
       Dir.glob(File.join(source, 'target/*.jar')).each do |jar|
         FileUtils.ln_s(jar, File.join(dir, 'target', File.basename(jar)))

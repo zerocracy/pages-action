@@ -443,18 +443,7 @@ echo "SVG badge generated at: ${svg}"
 rm "${staging}/${name}.rich.xml"
 
 echo "Publishing generated files to: ${INPUT_OUTPUT}"
-for file in "${staging}"/*; do
-    destination="${INPUT_OUTPUT}/${file##*/}"
-    if [ -f "${file}" ] && [ -d "${destination}" ]; then
-        echo "Cannot replace a directory with a generated file: ${destination}" >&2
-        exit 1
-    fi
-done
-for file in "${staging}"/*; do
-    if [ -f "${file}" ]; then
-        mv -- "${file}" "${INPUT_OUTPUT}/"
-    fi
-done
+ruby "${SELF}/makes/publish.rb" "${staging}" "${INPUT_OUTPUT}" "${name}"
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     BUNDLE_GEMFILE="${SELF}/Gemfile" bundle exec ruby "${SELF}/makes/write-summary.rb" \
