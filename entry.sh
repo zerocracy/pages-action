@@ -418,6 +418,8 @@ java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "version=${VERSION}" \
     "latest-version=${LATEST_VERSION}" \
     "factbase-bytes=$(wc -c < "${INPUT_FACTBASE}")" \
+    "xml-bytes=$(wc -c < "${staging}/${name}.xml")" \
+    "html-bytes=$(wc -c < "${staging}/${name}.html")" \
     "fbe=$(cd "${SELF}" && bundle info fbe | head -1 | cut -f5 -d' ' | sed s/[\(\)]//g)" \
     "name=${name}" \
     "logo=${logo}" \

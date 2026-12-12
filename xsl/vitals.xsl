@@ -19,6 +19,8 @@
   <xsl:param name="latest-version" as="xs:string"/>
   <xsl:param name="fbe" as="xs:string"/>
   <xsl:param name="factbase-bytes" as="xs:integer?" select="()"/>
+  <xsl:param name="xml-bytes" as="xs:integer?" select="()"/>
+  <xsl:param name="html-bytes" as="xs:integer?" select="()"/>
   <xsl:param name="adless" as="xs:string"/>
   <xsl:variable name="ads" as="xs:boolean" select="$adless != 'true'"/>
   <xsl:param name="css-links" as="xs:string"/>
@@ -365,12 +367,15 @@
               <a href="{$name}.xml">
                 <xsl:text>here</xsl:text>
               </a>
+              <xsl:if test="$xml-bytes &gt; 1000000">
+                <xsl:text> (over 1 MB)</xsl:text>
+              </xsl:if>
               <xsl:text>, and the HTML is available </xsl:text>
               <a href="{$name}.html">
                 <xsl:text>here</xsl:text>
               </a>
-              <xsl:if test="$factbase-bytes &gt; 1000000">
-                <xsl:text> (they're big)</xsl:text>
+              <xsl:if test="$html-bytes &gt; 1000000">
+                <xsl:text> (over 1 MB)</xsl:text>
               </xsl:if>
               <xsl:text>.</xsl:text>
             </p>
