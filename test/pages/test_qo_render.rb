@@ -51,6 +51,16 @@ class TestQoRender < Minitest::Test
     assert_equal('3 FEB 2026', title(data, { dataIndex: 1, label: '2/3' }))
   end
 
+  def test_tooltips_distinguish_small_changes_in_the_observed_value
+    values = [0, 0.0002, -0.0002, 0.5001, 10_001.25, 1.0e-80]
+    labels = rendered({}, <<~JS)
+      #{values.to_json}.map(value => configuration.options.plugins.tooltip.callbacks.label({
+        chart: { options: { locale: 'en-US' } }, dataset: { label: 'Total Issues' }, parsed: { y: value }
+      }))
+    JS
+    assert_equal(%w[0 0.0002 -0.0002 0.5001 10,001.25 1E-80].map { |value| "Total Issues: #{value}" }, labels)
+  end
+
   def test_falls_back_to_the_axis_label_without_full_dates
     assert_equal('2/3', title({ labels: ['2/3'] }, { dataIndex: 0, label: '2/3' }))
   end
