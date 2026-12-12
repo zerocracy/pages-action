@@ -970,6 +970,19 @@ class TestAwards < Minitest::Test
     assert_includes(xml.xpath('//table[@id="awards"]//th/@title').map(&:text).join(' '), '-0001')
   end
 
+  def test_shows_the_account_id_when_an_award_has_no_known_login
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      '<fb><f><is_human>1</is_human><who>42</who>' \
+      '<award>10</award><when>2024-06-01T00:00:00Z</when></f></fb>',
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    row = xml.at_xpath('//tbody/tr[td[@class="avatar"]]')
+    assert_equal('Account #42', row.at_xpath('./td[2]/span').text, xml)
+    assert_empty(row.xpath('./td[1]//img | ./td[2]/span/a'), xml)
+    assert_equal('1 award', row.at_xpath('./td[2]/a').text, xml)
+  end
+
   def test_requests_small_github_avatars
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
