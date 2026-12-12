@@ -13,14 +13,14 @@ return if ids.empty?
 repos =
   ids.each_with_object({}) do |id, h|
     h[id] = Fbe.octo.repository(id)
-  rescue Fbe::OffQuota => e
-    $loog.warn(
-      "Can't fetch repository ##{id}: #{e.class}: #{e.message}, #{ids.size - h.size} repositories left unrefreshed"
-    )
-    break h
-  rescue Octokit::Error, Faraday::Error => e
-    $loog.warn("Can't fetch repository ##{id}: #{e.class}: #{e.message}")
-    next
+  rescue Fbe::OffQuota, Octokit::Error, Faraday::Error => e
+    message = "Can't fetch repository ##{id}: #{e.class}: #{e.message}"
+    limited = e.is_a?(Fbe::OffQuota) || Octokit::RATE_LIMITED_ERRORS.include?(e.class)
+    if limited || (e.instance_of?(Octokit::ClientError) && e.response_status == 429)
+      $loog.warn("#{message}, #{ids.size - h.size} repositories left unrefreshed")
+      break h
+    end
+    $loog.warn(message)
   end
 
 repos.each do |id, json|

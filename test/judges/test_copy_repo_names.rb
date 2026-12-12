@@ -7,6 +7,7 @@ require 'factbase'
 require 'fbe/fb'
 require 'fbe/octo'
 require_relative '../test__helper'
+require 'webmock/minitest'
 
 class TestCopyRepoNames < Minitest::Test
   def test_copies_each_repository_referenced_by_one_fact
@@ -81,6 +82,24 @@ class TestCopyRepoNames < Minitest::Test
     details = fb.query('(eq what "repo-details")').each.to_a
     assert_equal([111], details.map(&:repository), fb.to_json)
     assert_equal('yegor256/first', details.first.repository_name, fb.to_json)
+  end
+
+  def test_stops_the_scan_after_a_secondary_rate_limit
+    assert_stops_on_limit(403)
+  end
+
+  def test_stops_the_scan_after_a_too_many_requests_status
+    assert_stops_on_limit(429)
+  end
+
+  def test_keeps_scanning_after_a_repository_specific_forbidden_response
+    fb = Factbase.new
+    [222, 333].each { |id| fb.insert.repository = id }
+    stub_github('https://api.github.com/rate_limit', body: { rate: { limit: 5000, remaining: 4000 } })
+    stub_github('https://api.github.com/repositories/222', status: 403, body: { message: 'Resource not accessible' })
+    stub_github('https://api.github.com/repositories/333', body: { full_name: 'acme/later' })
+    load_it('copy-repo-names', fb)
+    assert_equal(['acme/later'], fb.query('(eq what "repo-details")').each.map(&:repository_name))
   end
 
   def test_skips_private_repository
@@ -224,5 +243,26 @@ class TestCopyRepoNames < Minitest::Test
       Fbe.define_singleton_method(:octo, orig)
     end
     assert_empty(fb.query('(eq what "repo-details")').each.to_a, fb.to_json)
+  end
+
+  private
+
+  def assert_stops_on_limit(status)
+    fb = Factbase.new
+    [111, 222, 333].each { |id| fb.insert.repository = id }
+    cached = fb.insert
+    cached.what = 'repo-details'
+    cached.repository = 333
+    cached.repository_name = 'acme/cached'
+    stub_github('https://api.github.com/rate_limit', body: { rate: { limit: 5000, remaining: 4000 } })
+    stub_github('https://api.github.com/repositories/111', body: { full_name: 'acme/first' })
+    limited = stub_github(
+      'https://api.github.com/repositories/222', status:, body: { message: 'You have exceeded a secondary rate limit.' }
+    )
+    later = stub_github('https://api.github.com/repositories/333', body: { full_name: 'acme/later' })
+    load_it('copy-repo-names', fb)
+    assert_requested(limited, at_least_times: 1)
+    assert_not_requested(later)
+    assert_equal(%w[acme/cached acme/first], fb.query('(eq what "repo-details")').each.map(&:repository_name).sort)
   end
 end
