@@ -410,6 +410,7 @@ js_links="${js_links%$'\n'}"
 
 css=$(cat "${SELF}/target/css/main.css")
 js=$(cat "${SELF}/${INPUT_JS_FILE:-target/js/main.js}")
+fbe=$(cd "${SELF}" && bundle info fbe | sed -nE '1s/^[[:space:]]*\*[[:space:]]+fbe[[:space:]]+\(([^)]+)\).*/\1/p') || fbe=''
 java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "-s:${staging}/${name}.rich.xml" \
     "-xsl:${SELF}/target/xsl/vitals.xsl" \
@@ -418,7 +419,7 @@ java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "version=${VERSION}" \
     "latest-version=${LATEST_VERSION}" \
     "factbase-bytes=$(wc -c < "${INPUT_FACTBASE}")" \
-    "fbe=$(cd "${SELF}" && bundle info fbe | head -1 | cut -f5 -d' ' | sed s/[\(\)]//g)" \
+    "fbe=${fbe:-unavailable}" \
     "name=${name}" \
     "logo=${logo}" \
     "palette=${palette}" \
