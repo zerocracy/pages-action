@@ -13,4 +13,7 @@ parts = []
 parts << "<p>#{CGI.escapeHTML(description)}</p>\n" unless description.nil? || description.empty?
 parts << "<p><a href=\"#{CGI.escapeHTML(url)}\">View published report</a></p>\n" unless url.nil? || url.empty?
 return if parts.empty?
-File.open(ARGV.fetch(1), 'a') { |file| file.write(parts.join) }
+File.open(ARGV.fetch(1), 'a') do |file|
+  file.write("\n\n") if file.size.positive?
+  file.write(parts.join)
+end
