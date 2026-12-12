@@ -154,6 +154,35 @@ class TestVitals < Minitest::Test
     assert_includes(xml.xpath('//tr[td[1]="total_stars"]/td[@class="ff right"]').map { |td| td.text.strip }, '140', xml)
   end
 
+  def test_pairs_each_dimension_measurement_with_its_week_header
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='dot'/></r>",
+      <<~XML,
+        <fb>
+          <f><what>pmp</what><area>hr</area><days_of_running_balance>14</days_of_running_balance></f>
+          <f><what>dimensions-of-terrain</what><when>2024-07-01T10:00:00Z</when><total_files>12</total_files></f>
+          <f><what>dimensions-of-terrain</what><when>2024-07-09T10:00:00Z</when><total_files>19</total_files></f>
+        </fb>
+      XML
+      'today' => '2024-07-10T12:00:00Z'
+    )
+    table = xml.at_css('table.dot-table')
+    refute_nil(table, xml)
+    labels = table.css('thead th[scope="col"]').map { |cell| cell.text.strip }
+    values = table.at_css('tbody tr').element_children.map { |cell| cell.text.strip }
+    assert_equal([%w[Dimension total_files], %w[w27 12], %w[w28 19]], labels.zip(values))
+  end
+
+  def test_keeps_dimension_week_headers_visible_in_the_narrow_layout
+    f = File.join(__dir__, '../../target/css/main.css')
+    skip("File not found:  #{f}") unless File.exist?(f)
+    css = File.read(f).gsub(/\s+/, ' ').gsub(/:\s+/, ':').gsub(/\s*([{};(),])\s*/, '\1')
+    assert_includes(css, '@media(max-width:1024px){.dot-table{overflow-x:auto}')
+    assert_includes(css, '.dot-table thead{display:table-header-group}')
+    assert_includes(css, '.dot-table tr{display:table-row}')
+    assert_includes(css, '.dot-table :is(th,td){display:table-cell}')
+  end
+
   def test_dot_prints_week_numbers_and_mondays_across_new_year
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='dot'/></r>",
