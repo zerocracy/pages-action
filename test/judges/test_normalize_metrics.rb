@@ -5,10 +5,30 @@
 
 require 'factbase'
 require 'factbase/tallied'
+require 'fbe/overwrite'
 require 'time'
 require_relative '../test__helper'
 
 class TestNormalizeMetrics < Minitest::Test
+  def test_keeps_the_same_baseline_when_an_unrelated_property_of_a_tied_fact_changes
+    fb = Factbase.new
+    [[2, 1, 20], [10, 1, 40], [3, 8, 60]].each do |id, day, count|
+      f = fb.insert
+      f._id = id
+      f.what = 'quantity-of-deliverables'
+      f.when = Time.utc(2024, 7, day)
+      f.total_issues = count
+      f.note = 'original'
+    end
+    read = -> { fb.query('(always)').each.sort_by(&:total_issues).map(&:n_total_issues) }
+    load_it('normalize-metrics', fb)
+    expected = [0.0, 1.0, 2.0]
+    assert_equal(expected, read.call)
+    Fbe.overwrite(fb.query('(eq _id 2)').each.first, 'note', 'edited')
+    load_it('normalize-metrics', fb)
+    assert_equal(expected, read.call)
+  end
+
   def test_recomputes_when_an_earlier_sample_arrives
     fb = Factbase.new
     later = fb.insert
