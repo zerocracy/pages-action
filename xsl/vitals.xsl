@@ -217,7 +217,7 @@
         </xsl:if>
       </head>
       <body>
-        <section>
+        <div>
           <header>
             <p>
               <xsl:if test="$logo != ''">
@@ -241,7 +241,7 @@
               </p>
             </xsl:if>
           </header>
-          <article>
+          <article role="main">
             <xsl:apply-templates select="/" mode="awards"/>
             <xsl:apply-templates select="/" mode="assessment"/>
             <xsl:apply-templates select="/" mode="repositories"/>
@@ -398,7 +398,7 @@
               </xsl:if>
             </p>
           </footer>
-        </section>
+        </div>
       </body>
     </html>
   </xsl:template>
