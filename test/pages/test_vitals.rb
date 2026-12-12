@@ -10,6 +10,22 @@ require 'webmock/minitest'
 require_relative '../test__helper'
 
 class TestVitals < Minitest::Test
+  def test_dates_the_page_at_render_time_and_retains_the_historical_cutoff
+    started = Time.now
+    today = '2024-09-26T04:04:04.123456789-05:30'
+    report = Nokogiri::HTML(generate_vitals_html(today:))
+    generated = report.at_css('time#generated-time')
+    moment = Time.iso8601(generated['datetime'])
+    assert_operator(moment, :>=, started.floor)
+    assert_operator(moment, :<=, Time.now)
+    assert_equal(generated['datetime'], generated['title'])
+    assert_includes(generated.text, generated['datetime'])
+    refute_match(/\.\d{4}/, generated['datetime'])
+    cutoff = report.at_css('time#report-cutoff')
+    assert_equal('2024-09-26T04:04:04.123-05:30', cutoff['datetime'])
+    assert_equal(today, cutoff.text.strip)
+  end
+
   def test_validate_html_via_w3c
     WebMock.enable_net_connect!
     skip('not online') unless online?
@@ -549,7 +565,9 @@ class TestVitals < Minitest::Test
 
   private
 
-  def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', award: 14)
+  def generate_vitals_html(
+    adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', award: 14, today: '2024-09-26T04:04:04Z'
+  )
     saxon = File.join(__dir__, '../../target/saxon.jar')
     skip("Saxon not built at #{saxon}") unless File.exist?(saxon)
     Dir.mktmpdir do |dir|
@@ -589,7 +607,6 @@ class TestVitals < Minitest::Test
           "-xsl:#{Shellwords.escape(File.join(__dir__, '../../xsl/vitals.xsl'))}",
           "-o:#{Shellwords.escape(output)}"
         ] + %w[
-          today=2024-09-26T04:04:04Z
           name=test
           palette=classic
           url=https://example.com
@@ -599,7 +616,7 @@ class TestVitals < Minitest::Test
           js-links=
           css=body{}
           js=
-        ].push("adless=#{adless}", "latest-version=#{latest}", "logo=#{logo}")
+        ].push("today=#{today}", "adless=#{adless}", "latest-version=#{latest}", "logo=#{logo}")
           .concat(bytes.nil? ? [] : ["factbase-bytes=#{bytes}"]).map { |p| Shellwords.escape(p) },
         stdout: fake_loog
       )
