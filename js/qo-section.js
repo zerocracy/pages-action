@@ -38,6 +38,8 @@ function qo_line_controls(controls, data) {
   return {
     id: 'lineControls',
     afterInit(chart) {
+      const first = data.datasets.findIndex((_dataset, index) => chart.isDatasetVisible(index));
+      if (first >= 0) { selector.selectedIndex = first; }
       points();
       selector.addEventListener('change', () => {
         sync(chart);

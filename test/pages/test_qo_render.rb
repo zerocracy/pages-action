@@ -27,12 +27,13 @@ class TestQoRender < Minitest::Test
       global.document = { createElement: () => ({}) };
       #{source}
       const data = { labels: ['7/5', '7/8'], fullDates: ['5 JUL 2024', '8 JUL 2024'], datasets: [
-        { label: 'Composite', data: [0, null], observationDates: ['1 JUL 2024', null] }, { label: 'Issue lifetime', data: [2, 3] }
+        { label: 'Issue lifetime', data: [2, 3], hidden: true },
+        { label: 'Composite', data: [0, null], observationDates: ['1 JUL 2024', null] }
       ] };
-      qo_line_controls(controls, data).afterInit({ isDatasetVisible: () => true });
+      qo_line_controls(controls, data).afterInit({ isDatasetVisible: index => !data.datasets[index].hidden });
       const read = () => [table.caption.textContent, rows.map(row => row.map(cell => cell.textContent))];
       const states = [read()];
-      select.selectedIndex = 1;
+      select.selectedIndex = 0;
       select.change();
       states.push(read());
       process.stdout.write(JSON.stringify(states));
