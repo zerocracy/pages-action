@@ -7,6 +7,33 @@ require 'factbase'
 require_relative '../test__helper'
 
 class TestCopyWhoNames < Minitest::Test
+  def test_looks_up_identities_only_if_a_recipient_needs_a_name
+    fb = Factbase.new
+    identity = fb.insert
+    identity.what = 'who-has-name'
+    identity.who = 42
+    identity.name = 'jeff'
+    existing = fb.insert
+    existing.what = 'award'
+    existing.who = 42
+    existing.who_name = 'jeff'
+    queries = []
+    fb.define_singleton_method(:query) do |term, *args|
+      queries << term.to_s
+      super(term, *args)
+    end
+    load_it('copy-who-names', fb)
+    refute(queries.any? { |q| q.include?('(exists name)') }, queries.inspect)
+    award = fb.insert
+    award.what = 'award'
+    award.who = 42
+    award.when = Time.utc(2026, 1, 1)
+    award.award = 1
+    award.why = 'for contributing'
+    load_it('copy-who-names', fb)
+    assert_equal('jeff', award.who_name)
+  end
+
   def test_uses_the_first_nonblank_value_of_an_identity_name
     fb = Factbase.new
     identity = fb.insert
