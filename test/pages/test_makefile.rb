@@ -161,6 +161,33 @@ class TestMakefile < Minitest::Test
     end
   end
 
+  def test_drops_a_removed_script_from_the_generated_javascript_bundle
+    Dir.mktmpdir do |dir|
+      FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
+      FileUtils.mkdir_p(%w[bin js].map { |path| File.join(dir, path) })
+      File.write(File.join(dir, 'eslint.config.js'), '')
+      File.write(File.join(dir, 'js/keep.js'), "keep();\n")
+      removed = File.join(dir, 'js/removed.js')
+      File.write(removed, "removed();\n")
+      File.write(File.join(dir, 'bin/eslint'), "#!/bin/sh\nexit 0\n")
+      File.write(File.join(dir, 'bin/uglifyjs'), "#!/bin/sh\ncat \"$@\"\n")
+      FileUtils.chmod(0o755, %w[eslint uglifyjs].map { |name| File.join(dir, 'bin', name) })
+      cmd = [{ 'PATH' => "#{dir}/bin:#{ENV.fetch('PATH')}" }, 'make', '-C', dir, 'target/js/main.js']
+      bundle = File.join(dir, 'target/js/main.js')
+      assert(system(*cmd, out: File::NULL, err: File::NULL))
+      assert_includes(File.read(bundle), 'removed();')
+      File.unlink(removed)
+      previous = Time.now - 10
+      %w[Makefile js/keep.js eslint.config.js].each do |path|
+        File.utime(previous - 10, previous - 10, File.join(dir, path))
+      end
+      File.utime(previous, previous, bundle)
+      FileUtils.touch(File.join(dir, 'js'))
+      assert(system(*cmd, out: File::NULL, err: File::NULL))
+      assert_equal("keep();\n", File.read(bundle))
+    end
+  end
+
   def test_lints_the_scripts_again_after_the_eslint_configuration_changes
     Dir.mktmpdir do |dir|
       FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
@@ -169,6 +196,7 @@ class TestMakefile < Minitest::Test
         File.write(File.join(dir, file), '') unless file == 'Makefile'
         File.utime(Time.now - 100, Time.now - 100, File.join(dir, file))
       end
+      File.utime(Time.now - 100, Time.now - 100, File.join(dir, 'js'))
       File.write(File.join(dir, 'target/js/main.js'), 'x')
       File.utime(Time.now - 50, Time.now - 50, File.join(dir, 'target/js/main.js'))
       assert(system('make', '-C', dir, '-q', 'target/js/main.js', out: File::NULL, err: File::NULL), 'unchanged')

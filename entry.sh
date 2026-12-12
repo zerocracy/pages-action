@@ -6,9 +6,8 @@ set -e -o pipefail
 
 VERSION="${PAGES_ACTION_VERSION:-0.0.0}"
 
-echo "Checking for the latest version of zerocracy/pages-action..."
-
-if [ -z "${LATEST_VERSION}" ]; then
+if [ "${INPUT_ADLESS}" != 'true' ] && [ -z "${LATEST_VERSION}" ]; then
+    echo "Checking for the latest version of zerocracy/pages-action..."
     if command -v curl >/dev/null 2>&1; then
         declare -a curl_args=(-s --max-time 10)
         token="$(printenv "INPUT_GITHUB-TOKEN" || true)"
@@ -41,20 +40,24 @@ if [ "${INPUT_VERBOSE}" == 'true' ]; then
     set -x
 fi
 
-if [ -z "$1" ]; then
-    SELF=$(cd "$(dirname "$0")" && pwd)
-else
-    SELF=$1
-fi
+SELF=$(CDPATH='' cd -- "${1:-$(dirname -- "$0")}" && pwd)
 
 if [ -z "${JUDGES}" ]; then
     BUNDLE_GEMFILE="${SELF}/Gemfile"
     export BUNDLE_GEMFILE
     JUDGES='bundle exec judges'
 fi
+if [[ "${JUDGES}" == */* && -f "${JUDGES}" ]]; then
+    judges_command=("${JUDGES}")
+    if [[ "${JUDGES}" != /* ]]; then
+        judges_command=("${PWD}/${JUDGES}")
+    fi
+else
+    read -r -a judges_command <<< "${JUDGES//$'\n'/ }"
+fi
 echo "The 'judges' gem will be started as: '${JUDGES}'"
 
-${JUDGES} --version
+"${judges_command[@]}" --version
 
 if [ -z "${GITHUB_WORKSPACE}" ]; then
     echo 'Probably you are running this script not from GitHub Actions.'
@@ -78,7 +81,11 @@ echo "The workspace directory is: $(pwd)"
 if [ -z "${INPUT_FACTBASE}" ]; then
     echo "No factbase parameter provided, looking for *.fb files in current directory..."
     fb_files=()
-    for candidate in *.fb .*.fb; do
+    candidates=(*.fb)
+    if ! shopt -q dotglob; then
+        candidates+=(.fb .*.fb)
+    fi
+    for candidate in "${candidates[@]}"; do
         if [ -f "${candidate}" ]; then
             fb_files+=("${candidate}")
         fi
@@ -143,7 +150,7 @@ trap cleanup EXIT
 # it to stop before cleaning up and exiting with the status of that signal.
 child=''
 run_judges() {
-    ${JUDGES} "$@" &
+    "${judges_command[@]}" "$@" &
     child=$!
     wait "${child}"
     child=''
@@ -401,6 +408,8 @@ for i in "${!js_urls[@]}"; do
 done
 js_links="${js_links%$'\n'}"
 
+css=$(cat "${SELF}/target/css/main.css")
+js=$(cat "${SELF}/${INPUT_JS_FILE:-target/js/main.js}")
 java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "-s:${staging}/${name}.rich.xml" \
     "-xsl:${SELF}/target/xsl/vitals.xsl" \
@@ -417,8 +426,8 @@ java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "adless=${INPUT_ADLESS}" \
     "css-links=${css_links}" \
     "js-links=${js_links}" \
-    "css=$(cat "${SELF}/target/css/main.css")" \
-    "js=$(cat "${SELF}/${INPUT_JS_FILE:-target/js/main.js}")"
+    "css=${css}" \
+    "js=${js}"
 html-minifier "${html}" --config-file "${SELF}/html-minifier-config.json" -o "${html}"
 echo "HTML generated at: ${html}"
 
