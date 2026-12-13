@@ -24,4 +24,9 @@
     <xsl:param name="rounded" as="xs:double"/>
     <xsl:sequence select="concat(if ($rounded ge 0) then '+' else '-', format-number(min((abs($rounded), 999)), '0.0'))"/>
   </xsl:function>
+  <xsl:function name="z:total-points" as="xs:anyAtomicType">
+    <xsl:param name="awards" as="element(award)*"/>
+    <!-- Untyped XML values would be summed as doubles, losing low bits before cancellation. -->
+    <xsl:sequence select="sum(for $v in $awards return if ($v castable as xs:integer) then xs:integer($v) else xs:double($v))"/>
+  </xsl:function>
 </xsl:stylesheet>
