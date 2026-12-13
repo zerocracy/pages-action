@@ -76,10 +76,12 @@ function qo_render(canvas, data) {
         tooltip: {
           callbacks: {
             title: function(items) {
-              if (data.fullDates) {
-                return data.fullDates[items[0].dataIndex];
+              const dates = items.map(item =>
+                item.dataset?.observationDates?.[item.dataIndex] ?? data.fullDates?.[item.dataIndex] ?? item.label);
+              if (dates.every(date => date === dates[0])) {
+                return dates[0];
               }
-              return items[0].label;
+              return items.map((item, index) => item.dataset.label + ': ' + dates[index]);
             }
           }
         }
