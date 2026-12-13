@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 .ONESHELL:
-.PHONY: clean all assets install rake stylelint test entries entry rmi verify
+.PHONY: clean all assets prune-xsl install rake stylelint test entries entry rmi verify
 .SILENT:
 .DELETE_ON_ERROR:
 .SHELLFLAGS := -x -e -o pipefail -c
@@ -28,11 +28,18 @@ export
 
 all: assets rake entry rmi verify entries
 
-assets: $(XSLS) $(JS) $(CSS)
+assets: prune-xsl $(XSLS) $(JS) $(CSS)
 
 test: rake entries
 
-target/xsl/%.xsl: xsl/%.xsl | target/xsl
+prune-xsl: | target/xsl
+	for file in target/xsl/*.xsl; do
+		if [ -f "$$file" ] && [ ! -f "$${file#target/}" ]; then
+			rm -f -- "$$file"
+		fi
+	done
+
+target/xsl/%.xsl: xsl/%.xsl | prune-xsl
 	cp "$<" "$@"
 
 target/output/%: target/fb/%.fb entry.sh html-minifier-config.json Makefile $(XSLS) $(CSS) $(JS_TEST) $(SAXON) | target/html
