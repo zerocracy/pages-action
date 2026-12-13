@@ -89,6 +89,17 @@ class TestMakefileVerify < Minitest::Test
     end
   end
 
+  def test_rejects_truncated_xml_and_a_badge_without_the_svg_namespace
+    { '.xml' => '<fb>', '-badge.svg' => '<svg/>' }.each do |suffix, content|
+      fixture do |dir|
+        env = { 'PROBE_REPLACE' => suffix, 'PROBE_CONTENT' => content }
+        stdout, stderr, status = run_make(dir, %w[verify], env)
+        refute_predicate(status, :success?, "#{stdout}\n#{stderr}")
+        refute_path_exists(File.join(dir, 'verified'))
+      end
+    end
+  end
+
   private
 
   def run_make(dir, targets, env = {})
@@ -130,6 +141,12 @@ class TestMakefileVerify < Minitest::Test
             test "$suffix" != "${PROBE_SKIP:-}" || continue
             if [ "$suffix" = "${PROBE_EMPTY:-}" ]; then
               : > "target/fb/pages/simple${suffix}"
+            elif [ "$suffix" = "${PROBE_REPLACE:-}" ]; then
+              echo "$PROBE_CONTENT" > "target/fb/pages/simple${suffix}"
+            elif [ "$suffix" = -badge.svg ]; then
+              echo '<svg xmlns="http://www.w3.org/2000/svg"/>' > target/fb/pages/simple-badge.svg
+            elif [ "$suffix" = .xml ]; then
+              echo '<fb/>' > target/fb/pages/simple.xml
             else
               echo generated > "target/fb/pages/simple${suffix}"
             fi
