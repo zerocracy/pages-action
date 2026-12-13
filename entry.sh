@@ -16,7 +16,20 @@ if [ "${INPUT_ADLESS}" != 'true' ] && [ -z "${LATEST_VERSION}" ]; then
         if [ -n "${token}" ]; then
             curl_args+=(-H "Authorization: token ${token}")
         fi
-        LATEST_VERSION=$(curl "${curl_args[@]}" https://api.github.com/repos/zerocracy/pages-action/releases/latest | grep '"tag_name"' | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/' || echo "")
+        if ! LATEST_VERSION=$(
+            curl --fail "${curl_args[@]}" https://api.github.com/repos/zerocracy/pages-action/releases/latest |
+                ruby -rjson -e '
+                    begin
+                      release = JSON.parse(STDIN.read)
+                      tag = release["tag_name"] if release.is_a?(Hash)
+                      print tag if tag.is_a?(String)
+                    rescue JSON::ParserError
+                      exit 1
+                    end
+                '
+        ); then
+            LATEST_VERSION=""
+        fi
         if [ -z "${LATEST_VERSION}" ]; then
             echo "Could not fetch latest version from GitHub API"
             LATEST_VERSION=""
