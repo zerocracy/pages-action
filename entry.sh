@@ -477,17 +477,20 @@ echo "SVG badge generated at: ${svg}"
 rm "${staging}/${name}.rich.xml"
 
 echo "Publishing generated files to: ${INPUT_OUTPUT}"
-for file in "${staging}"/*; do
+files=("${staging}/${name}"{.yaml,.xml,.json,.html,-vitals.html,-badge.svg})
+for file in "${files[@]}"; do
+    if [ ! -f "${file}" ] || [ ! -s "${file}" ]; then
+        echo "Generated file missing or empty: ${file}" >&2
+        exit 1
+    fi
     destination="${INPUT_OUTPUT}/${file##*/}"
-    if [ -f "${file}" ] && [ -d "${destination}" ]; then
+    if [ -d "${destination}" ]; then
         echo "Cannot replace a directory with a generated file: ${destination}" >&2
         exit 1
     fi
 done
-for file in "${staging}"/*; do
-    if [ -f "${file}" ]; then
-        mv -- "${file}" "${INPUT_OUTPUT}/"
-    fi
+for file in "${files[@]}"; do
+    mv -- "${file}" "${INPUT_OUTPUT}/"
 done
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
