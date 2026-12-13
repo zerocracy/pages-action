@@ -34,8 +34,10 @@
           <xsl:for-each select="distinct-values($week/*[starts-with(name(), 'n_')]/name())">
             <xsl:variable name="n" select="."/>
             <xsl:variable name="has" select="$week[*[name()=$n]]"/>
-            <xsl:variable name="last" select="max(for $x in $has return z:when($x/when))"/>
-            <xsl:copy-of select="$has[z:when(when) = $last][last()]/*[name()=$n]"/>
+            <xsl:variable name="finite" select="$has[exists(z:num(*[name()=$n]))]"/>
+            <xsl:variable name="points" select="if (exists($finite)) then $finite else $has"/>
+            <xsl:variable name="last" select="max(for $x in $points return z:when($x/when))"/>
+            <xsl:copy-of select="$points[z:when(when) = $last][last()]/*[name()=$n]"/>
           </xsl:for-each>
         </f>
       </xsl:for-each-group>
