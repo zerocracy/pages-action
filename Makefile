@@ -35,6 +35,13 @@ test: rake entries
 target/xsl/%.xsl: xsl/%.xsl | target/xsl
 	cp "$<" "$@"
 
+# An interrupted render can leave its output directory newer than all inputs.
+INCOMPLETE := $(patsubst %/.rendering,%,$(wildcard target/output/*/.rendering))
+ifneq ($(INCOMPLETE),)
+.PHONY: retry-render
+$(INCOMPLETE): retry-render
+endif
+
 target/output/%: target/fb/%.fb entry.sh html-minifier-config.json Makefile $(XSLS) $(CSS) $(JS_TEST) $(SAXON) | target/html
 	export INPUT_VERBOSE=true
 	export INPUT_OPTIONS=testing=yes
@@ -49,7 +56,10 @@ target/output/%: target/fb/%.fb entry.sh html-minifier-config.json Makefile $(XS
 	fb=$$(basename $<)
 	fb=$${fb%.*}
 	export INPUT_OUTPUT=target/output/$${fb}
+	mkdir -p "$@"
+	touch "$@/.rendering"
 	./entry.sh
+	rm "$@/.rendering"
 
 $(HTMLS:.html=-vitals.html): target/html/%-vitals.html: target/output/% | target/html
 	cp "$</$(@F)" "$@"
