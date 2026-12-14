@@ -18,8 +18,8 @@ end
 def fits?(fact, name)
   return false unless name == 'composite' || name.match?(/^[a-z]+_[a-z]+.*$/)
   return false if name.start_with?('n_')
-  return false if name.start_with?('some_') && usable?(fact["average_#{name.delete_prefix('some_')}"])
-  usable?(fact[name])
+  return finite?(fact[name]&.first) unless name.start_with?('some_')
+  !finite?(fact["average_#{name.delete_prefix('some_')}"]&.first) && usable?(fact[name])
 end
 
 def value(fact, name)
@@ -31,26 +31,15 @@ end
 %w[quantity-of-deliverables quality-of-service].each do |qo|
   facts = Fbe.fb.query("(and (eq what '#{qo}') (exists when))").each.to_a
   facts.sort_by! { |f| f['when'].min }
-  next if facts.empty?
   start = {}
-  first = facts.first
-  first.all_properties.each do |prop|
-    next unless fits?(first, prop)
-    start[prop] = value(first, prop)
-  end
-  facts.drop(1).each do |f|
-    f.all_properties.each do |prop|
-      next unless fits?(f, prop)
-      start[prop] = value(f, prop) if start[prop].nil?
-    end
-  end
   facts.each do |f|
     fresh = {}
     f.all_properties.each do |prop|
       next unless fits?(f, prop)
-      next if start[prop].zero?
-      s = start[prop]
-      ratio = ((value(f, prop) - s) / s).to_f
+      current = value(f, prop)
+      baseline = start[prop] ||= current
+      next if baseline.zero?
+      ratio = ((current - baseline) / baseline).to_f
       next unless ratio.finite?
       fresh["n_#{prop}"] = ratio
     end

@@ -20,16 +20,54 @@ class TestWriteSummary < Minitest::Test
     refute_includes(text, '<a ')
   end
 
+  def test_handles_missing_or_empty_meta_description_gracefully
+    [
+      '<meta property="og:url" content="https://example.org/report-vitals.html">',
+      '<meta name="description"><meta property="og:url" content="https://example.org/report-vitals.html">',
+      '<meta name="description" content=""><meta property="og:url" content="https://example.org/report-vitals.html">'
+    ].each do |html|
+      text = raw_summary_for(html)
+      assert_equal(
+        "Existing summary\n<p><a href=\"https://example.org/report-vitals.html\">View published report</a></p>\n",
+        text
+      )
+    end
+  end
+
+  def test_leaves_summary_unchanged_when_description_and_url_are_absent
+    text = raw_summary_for('<title>Empty report</title>')
+    assert_equal("Existing summary\n", text)
+  end
+
+  def test_escapes_html_in_description_and_ignores_empty_url
+    html = '<meta name="description" content="Sum &lt;10&gt; &amp; ok"><meta property="og:url" content="">'
+    text = raw_summary_for(html)
+    assert_equal("Existing summary\n<p>Sum &lt;10&gt; &amp; ok</p>\n", text)
+  end
+
+  def test_escapes_html_in_publication_url_without_description
+    html = '<meta property="og:url" content="https://example.org/r?a=1&amp;b=2">'
+    text = raw_summary_for(html)
+    assert_equal(
+      "Existing summary\n<p><a href=\"https://example.org/r?a=1&amp;b=2\">View published report</a></p>\n",
+      text
+    )
+  end
+
   private
 
   def summary_for(link)
+    raw_summary_for(
+      '<meta name="description" content="The &quot;project&quot; product: ' \
+      "+4.3 average points per task, 13 total points earned.\">#{link}"
+    )
+  end
+
+  def raw_summary_for(html)
     Dir.mktmpdir do |dir|
       input = File.join(dir, 'report.html')
       output = File.join(dir, 'summary.md')
-      File.write(
-        input, '<meta name="description" content="The &quot;project&quot; product: ' \
-               "+4.3 average points per task, 13 total points earned.\">#{link}"
-      )
+      File.write(input, html)
       File.write(output, "Existing summary\n")
       stdout, stderr, status = Open3.capture3(
         RbConfig.ruby, File.expand_path('../makes/write-summary.rb', __dir__), input, output

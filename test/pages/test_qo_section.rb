@@ -7,6 +7,55 @@ require 'English'
 require_relative '../test__helper'
 
 class TestQoSection < Minitest::Test
+  def test_exposes_the_selected_chart_series_by_plotted_week
+    xml = xslt(
+      <<~XSL,
+        <r><xsl:call-template name="qo-section">
+          <xsl:with-param name="what" select="'quality-of-service'"/>
+          <xsl:with-param name="title" select="'QoS'"/>
+        </xsl:call-template></r>
+      XSL
+      <<~XML,
+        <fb>
+          <f><when>2024-07-01T12:00:00Z</when><what>quality-of-service</what><n_composite>0</n_composite></f>
+          <f><when>2024-07-05T12:00:00Z</when><what>quality-of-service</what><n_issue_lifetime>2</n_issue_lifetime></f>
+          <f><when>2024-07-08T12:00:00Z</when><what>quality-of-service</what><n_issue_lifetime>3</n_issue_lifetime></f>
+        </fb>
+      XML
+      'today' => '2024-07-09T00:00:00Z'
+    )
+    table = xml.at_xpath('//details[@id="quality-of-service-lines"]/table')
+    refute_nil(table, xml)
+    assert_equal('Chart values', table.at_xpath('caption').text)
+    assert_equal(['Week', 'Relative change'], table.xpath('thead/tr/th[@scope="col"]').map(&:text))
+    refute_nil(table.at_xpath('tbody'), xml)
+    data = xml.at_xpath('//script').text
+    assert_includes(data, "fullDates:['5 JUL 2024','8 JUL 2024']")
+    assert_includes(data, 'data:[0,null]')
+    assert_includes(data, 'data:[2,3]')
+  end
+
+  def test_identifies_relative_changes_only_in_normalized_charts
+    facts = [%w[quality-of-service n_composite], %w[quantity-of-deliverables n_total_issues], %w[earned-value n_cpi]]
+    input =
+      facts.map do |name, metric|
+        "<f><when>2024-07-15T12:00:00Z</when><what>#{name}</what><#{metric}>0.5</#{metric}></f>"
+      end
+    xml = xslt(<<~XSL, "<fb>#{input.join}</fb>", 'today' => '2024-07-16T00:00:00Z')
+      <r><xsl:for-each select="/fb/f"><section><xsl:call-template name="qo-section">
+        <xsl:with-param name="what" select="string(what)"/>
+        <xsl:with-param name="title" select="string(what)"/>
+      </xsl:call-template></section></xsl:for-each></r>
+    XSL
+    qos, qod, eva = xml.xpath('/r/section')
+    [qos, qod].each do |section|
+      assert_includes(section.xpath('p').text, 'first measurement')
+      assert_equal('Relative change', section.at_xpath('.//thead/tr/th[2]').text)
+    end
+    refute_includes(eva.xpath('p').text, 'first measurement')
+    assert_equal('Value', eva.at_xpath('.//thead/tr/th[2]').text)
+  end
+
   def test_places_the_line_picker_beside_its_chart
     xml = xslt(
       "<r><xsl:call-template name='qo-section'>" \
@@ -60,6 +109,24 @@ class TestQoSection < Minitest::Test
     )
     hues = xml.xpath('//script').map(&:content).join.scan(/borderColor:chroma\.hsl\((\d+),/).flatten
     assert_equal(15, hues.uniq.size, xml)
+  end
+
+  def test_keeps_the_last_finite_value_of_a_metric_in_each_week
+    records = [
+      ['2024-07-01', '<n_cpi>0.8</n_cpi><n_spi>1</n_spi>'],
+      ['2024-07-02', '<n_cpi>1.2</n_cpi>'],
+      ['2024-07-05', '<n_cpi>NaN</n_cpi><n_spi>1.5</n_spi>'],
+      ['2024-07-08', '<n_cpi>INF</n_cpi>']
+    ].map { |day, fields| "<f><when>#{day}T00:00:00Z</when><what>earned-value</what>#{fields}</f>" }.join
+    xml = xslt(
+      "<r><xsl:call-template name='qo-section'>" \
+      "<xsl:with-param name='what' select=\"'earned-value'\"/>" \
+      "<xsl:with-param name='title' select=\"'EVA'\"/></xsl:call-template></r>",
+      "<fb>#{records}</fb>", 'today' => '2024-07-09T00:00:00Z'
+    )
+    script = xml.xpath('//script').map(&:content).join
+    assert_match(/label:'CPI',[^}]*data:\[1\.2,null\]/, script)
+    assert_match(/label:'SPI',[^}]*data:\[1\.5,null\]/, script)
   end
 
   def test_takes_the_latest_value_of_each_metric_within_a_week

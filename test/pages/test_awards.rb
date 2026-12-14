@@ -3,12 +3,27 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'json'
 require 'loog'
 require 'nokogiri'
+require 'open3'
 require 'qbash'
 require_relative '../test__helper'
 
 class TestAwards < Minitest::Test
+  def test_uses_the_first_nonblank_value_of_an_identity_name
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      '<fb><f><what>who-has-name</what><who>42</who>' \
+      '<name><v> </v><v>alice</v><v>secondary</v></name></f>' \
+      '<f><who>42</who><award>5</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f></fb>',
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    link = xml.at_xpath('//tbody/tr/td[@class="avatar"]/a')
+    assert_equal('https://github.com/alice', link['href'], xml)
+    assert_equal('@alice', link.at_xpath('img')['alt'], xml)
+  end
+
   def test_keeps_the_known_login_when_a_newer_identity_has_no_name
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -683,6 +698,34 @@ class TestAwards < Minitest::Test
     end
   end
 
+  def test_announces_the_state_of_the_award_details_when_the_link_is_toggled
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      '<fb><f><is_human>1</is_human><who>1</who><who_name>jeff</who_name>' \
+      '<award>10</award><when>2024-06-01T00:00:00Z</when></f></fb>',
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    link = xml.at_xpath('//tbody/tr/td[2]/a[@onclick]')
+    assert_equal('false', link['aria-expanded'])
+    script = <<~JS
+      const attrs = { 'aria-expanded': #{link['aria-expanded'].to_json} };
+      const link = {
+        getAttribute: name => attrs[name],
+        setAttribute: (name, value) => { attrs[name] = String(value); }
+      };
+      let visible = false;
+      global.$ = () => ({ toggle() { visible = !visible; } });
+      const click = Function(#{link['onclick'].to_json}).bind(link);
+      for (let n = 0; n < 2; n++) {
+        click();
+        console.log(visible, attrs['aria-expanded']);
+      }
+    JS
+    out, status = Open3.capture2('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    assert_equal(["true true\n", "false false\n"], out.lines)
+  end
+
   def test_hides_the_payouts_row_behind_the_same_link
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -721,6 +764,21 @@ class TestAwards < Minitest::Test
   def test_keeps_the_sort_value_where_tablesorter_reads_it
     xml = xslt('<xsl:copy-of select="z:td-award(0)"/>', '<fb/>')
     assert_equal('0', xml.xpath('/td/@data-text').to_s, xml)
+  end
+
+  def test_orders_the_payouts_within_a_week_by_their_actual_instants
+    payouts = [['2024-06-05T09:00:00Z', 20], ['2024-06-05T10:00:00+02:00', 10]].map do |stamp, amount|
+      "<f><what>reconciliation</what><who>42</who><who_name>alice</who_name><when>#{stamp}</when>" \
+        "<since>2024-05-20T00:00:00Z</since><awarded>40</awarded><payout>#{amount}</payout><balance>5</balance></f>"
+    end.join
+    award = '<f><who>42</who><who_name>alice</who_name><is_human>1</is_human>' \
+            '<when>2024-06-03T12:00:00Z</when><award>4</award></f>'
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>", "<fb>#{award}#{payouts}</fb>",
+      'today' => '2024-06-06T00:00:00Z'
+    )
+    row = xml.at_xpath('//tbody/tr[td[2][normalize-space(.)="Payouts:"]]')
+    assert_equal(%w[10 20], row.xpath('td/span[@title]').map(&:text), xml)
   end
 
   def test_prints_since_dates_without_timezone
@@ -927,6 +985,19 @@ class TestAwards < Minitest::Test
     assert_includes(xml.xpath('//table[@id="awards"]//th/@title').map(&:text).join(' '), '-0001')
   end
 
+  def test_shows_the_account_id_when_an_award_has_no_known_login
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      '<fb><f><is_human>1</is_human><who>42</who>' \
+      '<award>10</award><when>2024-06-01T00:00:00Z</when></f></fb>',
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    row = xml.at_xpath('//tbody/tr[td[@class="avatar"]]')
+    assert_equal('Account #42', row.at_xpath('./td[2]/span').text, xml)
+    assert_empty(row.xpath('./td[1]//img | ./td[2]/span/a'), xml)
+    assert_equal('1 award', row.at_xpath('./td[2]/a').text, xml)
+  end
+
   def test_requests_small_github_avatars
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -977,7 +1048,7 @@ class TestAwards < Minitest::Test
   private
 
   def toggled_rows(xml, link)
-    selector = link['onclick'][/\A\$\('(\.[\w-]+)'\)\.toggle\(\); return false;\z/, 1]
+    selector = link['onclick'][/\A\$\('(\.[\w-]+)'\)\.toggle\(\);/, 1]
     refute_nil(selector, xml)
     xml.css(selector)
   end

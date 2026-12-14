@@ -8,9 +8,58 @@ require 'open3'
 require_relative '../test__helper'
 
 class TestQoRender < Minitest::Test
+  def test_exposes_the_selected_chart_series_by_plotted_week
+    source = File.read(File.join(__dir__, '../../js/qo-section.js'))
+    script = <<~JS
+      const rows = [];
+      const select = { selectedIndex: 0, add() {}, addEventListener(_name, callback) { this.change = callback; } };
+      const input = { addEventListener() {} };
+      const body = {
+        replaceChildren() { rows.length = 0; },
+        insertRow() {
+          const cells = [];
+          rows.push(cells);
+          return { appendChild(cell) { cells.push(cell); }, insertCell() { const v = {}; cells.push(v); return v; } };
+        }
+      };
+      const table = { caption: {}, tBodies: [body] };
+      const controls = { querySelector: (query) => ({ select, input, table })[query] };
+      global.document = { createElement: () => ({}) };
+      #{source}
+      const data = { labels: ['7/5', '7/8'], fullDates: ['5 JUL 2024', '8 JUL 2024'], datasets: [
+        { label: 'Composite', data: [0, null], observationDates: ['1 JUL 2024', null] }, { label: 'Issue lifetime', data: [2, 3] }
+      ] };
+      qo_line_controls(controls, data).afterInit({ isDatasetVisible: () => true });
+      const read = () => [table.caption.textContent, rows.map(row => row.map(cell => cell.textContent))];
+      const states = [read()];
+      select.selectedIndex = 1;
+      select.change();
+      states.push(read());
+      process.stdout.write(JSON.stringify(states));
+    JS
+    out, status = Open3.capture2('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    values = JSON.parse(out)
+    first = 'Week containing 5 JUL 2024'
+    second = 'Week containing 8 JUL 2024'
+    assert_equal(['Values for Composite', [[first, 0], [second, 'No observation']]], values.first)
+    assert_equal(['Values for Issue lifetime', [[first, 2], [second, 3]]], values.last)
+  end
+
   def test_uses_the_full_date_for_the_hovered_point
     data = { labels: ['1/2', '2/3'], fullDates: ['2 JAN 2026', '3 FEB 2026'] }
     assert_equal('3 FEB 2026', title(data, { dataIndex: 1, label: '2/3' }))
+  end
+
+  def test_tooltips_distinguish_small_changes_in_the_observed_value
+    values = [0, 0.0002, -0.0002, 0.5001, 10_001.25, 1.0e-80, nil]
+    labels = rendered({}, <<~JS)
+      #{values.to_json}.map(value => configuration.options.plugins.tooltip.callbacks.label({
+        chart: { options: { locale: 'en-US' } }, dataset: { label: 'Total Issues' }, parsed: { y: value }
+      }))
+    JS
+    expected = %w[0 0.0002 -0.0002 0.5001 10,001.25 1E-80] + ['No observation']
+    assert_equal(expected.map { |value| "Total Issues: #{value}" }, labels)
   end
 
   def test_falls_back_to_the_axis_label_without_full_dates
