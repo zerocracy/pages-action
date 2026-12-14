@@ -81,6 +81,14 @@ class TestMakefileVerify < Minitest::Test
     end
   end
 
+  def test_rejects_a_docker_run_that_leaves_an_empty_badge
+    fixture do |dir|
+      stdout, stderr, status = run_make(dir, %w[verify], 'PROBE_EMPTY' => '-badge.svg')
+      refute_predicate(status, :success?, "#{stdout}\n#{stderr}")
+      refute_path_exists(File.join(dir, 'verified'))
+    end
+  end
+
   private
 
   def run_make(dir, targets, env = {})
@@ -120,7 +128,11 @@ class TestMakefileVerify < Minitest::Test
           mkdir -p target/fb/pages
           for suffix in -vitals.html -badge.svg .html .xml .json .yaml; do
             test "$suffix" != "${PROBE_SKIP:-}" || continue
-            touch "target/fb/pages/simple${suffix}"
+            if [ "$suffix" = "${PROBE_EMPTY:-}" ]; then
+              : > "target/fb/pages/simple${suffix}"
+            else
+              echo generated > "target/fb/pages/simple${suffix}"
+            fi
           done
         SH
       )
