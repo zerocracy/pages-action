@@ -469,6 +469,7 @@
             <xsl:choose>
               <xsl:when test="$fb/f[what='reconciliation' and z:same-account(., $source, $id, $name) and z:in-week(z:when(when), $week)]">
                 <xsl:for-each select="$fb/f[what='reconciliation' and z:same-account(., $source, $id, $name) and z:in-week(z:when(when), $week)]">
+                  <xsl:sort select="z:when(when)"/>
                   <xsl:if test="position() &gt; 1">
                     <br/>
                   </xsl:if>
