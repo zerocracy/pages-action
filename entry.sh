@@ -176,6 +176,40 @@ if [ -z "${name}" ]; then
 fi
 echo "The factbase name is: '${name}'"
 
+# Moving a report onto any symlink in the input path would redirect the next
+# run to the export. Compare directory entries, so unrelated links in the
+# output directory may still be replaced.
+source=${INPUT_FACTBASE}
+if [[ "${source}" != /* ]]; then
+    source="${PWD%/}/${source}"
+fi
+while true; do
+    if [ ! -f "${source}" ]; then
+        echo "Cannot resolve the input factbase: ${source}" >&2
+        exit 1
+    fi
+    source_dir=${source%/*}
+    source_dir=${source_dir:-/}
+    source_file=${source##*/}
+    if [ "${source_dir}" -ef "${INPUT_OUTPUT}" ]; then
+        case "${source_file}" in
+            "${name}.yaml"|"${name}.xml"|"${name}.json"|"${name}.html"|"${name}-vitals.html"|"${name}-badge.svg")
+                echo "Cannot publish over the input factbase: ${source_dir%/}/${source_file}" >&2
+                exit 1
+                ;;
+        esac
+    fi
+    if [ ! -L "${source}" ]; then
+        break
+    fi
+    # The suffix keeps Bash from dropping trailing newlines in the link target.
+    source=$(readlink -n "${source}" && printf .)
+    source=${source%.}
+    if [[ "${source}" != /* ]]; then
+        source="${source_dir%/}/${source}"
+    fi
+done
+
 # Keep minute-to-second conversion within signed 64-bit range: floor((2^63-1)/60).
 max_minutes=153722867280912930
 
