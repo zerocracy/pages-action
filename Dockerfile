@@ -19,7 +19,8 @@ RUN apt-get update -y --fix-missing \
 
 # hadolint ignore=DL3008
 RUN rm -rf /usr/lib/node_modules \
-  && curl -sL -o /tmp/nodesource_setup.sh https://deb.nodesource.com/setup_26.x \
+  && curl --fail --silent --show-error --location --retry 3 -o /tmp/nodesource_setup.sh https://deb.nodesource.com/setup_26.x \
+  && test -s /tmp/nodesource_setup.sh \
   && bash /tmp/nodesource_setup.sh \
   && apt-get update -y --fix-missing \
   && apt-get -y install --no-install-recommends \
