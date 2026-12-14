@@ -7,6 +7,35 @@ require 'nokogiri'
 require_relative '../test__helper'
 
 class TestWhen < Minitest::Test
+  def test_compares_unzoned_fact_times_to_the_report_cutoff_in_utc
+    previous = ENV.fetch('JAVA_TOOL_OPTIONS', nil)
+    %w[GMT-05:00 GMT+09:00].each do |zone|
+      ENV['JAVA_TOOL_OPTIONS'] = "#{previous} -Duser.timezone=#{zone}"
+      xml = xslt(
+        <<~XSL,
+          <r>
+            <xsl:for-each select="/fb/f[z:when(when) &lt;= xs:dateTime($today)]">
+              <v><xsl:value-of select="z:when(when)"/></v>
+            </xsl:for-each>
+          </r>
+        XSL
+        <<~XML,
+          <fb>
+            <f><when>2024-07-01T00:00:00</when></f>
+            <f><when>2024-07-01T00:00:01</when></f>
+            <f><when><v>2024-06-30T23:59:59</v><v>2024-07-01T00:00:00Z</v></when></f>
+            <f><when>2024-07-01T02:00:00+02:00</when></f>
+          </fb>
+        XML
+        'today' => '2024-07-01T00:00:00Z'
+      )
+      expected = %w[2024-07-01T00:00:00Z 2024-06-30T23:59:59Z 2024-07-01T02:00:00+02:00]
+      assert_equal(expected, xml.xpath('/r/v').map(&:text), zone)
+    end
+  ensure
+    ENV['JAVA_TOOL_OPTIONS'] = previous
+  end
+
   def test_prints_a_date_without_a_timezone
     xml = xslt(
       '<r><xsl:value-of select="z:day(xs:date(z:when(/fb/f/when)))"/></r>',
