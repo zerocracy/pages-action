@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'open3'
 require_relative '../test__helper'
 
 class TestRepositories < Minitest::Test
@@ -68,6 +69,43 @@ class TestRepositories < Minitest::Test
   def test_keeps_the_full_moment_in_the_datetime
     time = updated('2024-09-20T10:00:00Z').xpath('//time').first
     assert_equal('2024-09-20T10:00:00Z', time['datetime'], 'the datetime lost its time')
+  end
+
+  def test_ignores_unusable_repository_update_dates
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='repositories'/></r>",
+      <<~XML
+        <fb>
+          <f><what>repo-details</what><repository_name>org/a</repository_name><updated_at>unknown</updated_at></f>
+          <f><what>repo-details</what><repository_name>org/b</repository_name><stars>2</stars>
+            <updated_at>2024-02-30T12:00:00Z</updated_at></f>
+          <f><what>repo-details</what><repository_name>org/c</repository_name>
+            <updated_at> 2024-02-29T12:30:00+05:30 </updated_at></f>
+          <f><what>repo-details</what><repository_name>org/d</repository_name><updated_at>2024-09-20</updated_at></f>
+        </fb>
+      XML
+    )
+    rows = xml.xpath('//li')
+    assert_equal(['org/a', 'org/b [ 2 stars ]'], rows.first(2).map { |row| row.text.strip })
+    assert_equal(%w[2024-02-29T12:30:00+05:30 2024-09-20], xml.xpath('//time/@datetime').map(&:value))
+    assert_equal(%w[2024-02-29 2024-09-20], xml.xpath('//time').map(&:text))
+  end
+
+  def test_exports_only_repository_dates_the_relative_time_script_can_parse
+    valid = %w[2024-02-29 2024-02-29T12:30:00Z 2024-02-29T14:30:00+02:00 2024-02-29T07:30:00.123-05:00]
+    invalid = %w[2024-02-29+02:00 2024-02-29Z 2024-02-29-05:00 2023-02-29 12345-02-28T10:00:00Z]
+    facts =
+      (valid + invalid).each_with_index.map do |stamp, index|
+        "<f><what>repo-details</what><repository_name>org/r#{index}</repository_name>" \
+          "<updated_at>#{stamp}</updated_at></f>"
+      end
+    xml = xslt("<r><xsl:apply-templates select='/' mode='repositories'/></r>", "<fb>#{facts.join}</fb>")
+    stamps = xml.xpath('//time/@datetime').map(&:value)
+    assert_equal(valid, stamps)
+    script = 'process.stdout.write(process.argv.slice(1).filter(s => Number.isNaN(Date.parse(s))).join(","));'
+    output, status = Open3.capture2('node', '-e', script, *stamps)
+    assert_predicate(status, :success?)
+    assert_empty(output)
   end
 
   def test_prints_no_time_without_an_update

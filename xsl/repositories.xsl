@@ -19,7 +19,7 @@
           <xsl:for-each select="/fb/f[what='repo-details']">
             <xsl:sort select="lower-case(z:value(repository_name))"/>
             <xsl:variable name="repo" select="z:value(repository_name)"/>
-            <xsl:variable name="updated" select="z:value(updated_at)"/>
+            <xsl:variable name="updated" select="normalize-space(z:value(updated_at))[matches(., '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T|$)')][. castable as xs:dateTime or . castable as xs:date]"/>
             <li>
               <a href="https://github.com/{$repo}">
                 <xsl:value-of select="$repo"/>
@@ -43,10 +43,10 @@
                   <xsl:sequence select="concat(z:value(open_issues), ' open ', $noun)"/>
                 </xsl:if>
               </xsl:variable>
-              <xsl:if test="exists($figures) or normalize-space($updated) != ''">
+              <xsl:if test="exists($figures) or exists($updated)">
                 <xsl:text> [ </xsl:text>
                 <xsl:value-of select="string-join($figures, ' · ')"/>
-                <xsl:if test="normalize-space($updated) != ''">
+                <xsl:if test="exists($updated)">
                   <xsl:if test="exists($figures)">
                     <xsl:text> · </xsl:text>
                   </xsl:if>
