@@ -1011,6 +1011,27 @@ class TestAwards < Minitest::Test
     assert_equal('lazy', img['loading'], xml)
   end
 
+  def test_uses_only_logins_known_at_the_reporting_instant
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><what>who-has-name</what><who>42</who><name>alice</name><when>2024-06-02T12:00:00+02:00</when></f>
+          <f><what>who-has-name</what><who>42</who><name>later</name><when>2024-06-02T10:00:01Z</when></f>
+          <f><who>42</who><award>9</award><is_human>1</is_human><when>2024-06-01T10:00:00Z</when></f>
+          <f><who>99</who><who_name>bob</who_name><award>4</award><is_human>1</is_human>
+            <when>2024-06-01T10:00:00Z</when></f>
+          <f><what>reconciliation</what><who>99</who><who_name>future</who_name><when>2024-07-01T00:00:00Z</when>
+            <since>2024-06-01T10:00:00Z</since><awarded>0</awarded><payout>0</payout><balance>0</balance></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T10:00:00Z'
+    )
+    links = xml.xpath('//td[@class="avatar"]/a')
+    assert_equal(%w[https://github.com/alice https://github.com/bob], links.map { |link| link['href'] })
+    assert_equal(%w[@alice @bob], links.map { |link| link.at_xpath('img')['alt'] })
+  end
+
   def test_shows_the_newest_login_when_awards_are_stored_out_of_order
     facts = [%w[new-login 2024-06-01], %w[old-login 2024-05-30]].map do |login, date|
       "<f><who>42</who><who_name>#{login}</who_name><award>5</award>" \

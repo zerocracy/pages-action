@@ -295,7 +295,7 @@
           <xsl:sort select="sum(current-group()/award)" data-type="number" order="descending"/>
           <xsl:variable name="key" select="current-grouping-key()"/>
           <xsl:variable name="id" select="if (starts-with($key, 'id:')) then substring-after($key, 'id:') else ''"/>
-          <xsl:variable name="identities" select="$fb/f[what='who-has-name' and who=$id and z:identity-login(.) != '']"/>
+          <xsl:variable name="identities" select="$fb/f[what='who-has-name' and who=$id and (not(when) or z:when(when) &lt;= xs:dateTime($today)) and z:identity-login(.) != '']"/>
           <xsl:variable name="name">
             <xsl:choose>
               <xsl:when test="$id != '' and $identities">
@@ -312,7 +312,7 @@
                 <xsl:value-of select="substring-after($key, 'name:')"/>
               </xsl:when>
               <xsl:otherwise>
-                <xsl:for-each select="current-group()/who_name[normalize-space(.) != '']">
+                <xsl:for-each select="current-group()[not(when) or z:when(when) &lt;= xs:dateTime($today)]/who_name[normalize-space(.) != '']">
                   <xsl:sort select="z:when(../when)" order="ascending"/>
                   <xsl:if test="position() = last()">
                     <xsl:value-of select="."/>
