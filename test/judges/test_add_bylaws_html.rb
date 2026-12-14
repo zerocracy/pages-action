@@ -5,6 +5,7 @@
 
 require 'factbase'
 require 'factbase/tallied'
+require 'fbe/award'
 require_relative '../test__helper'
 
 class TestAddBylawsHtml < Minitest::Test
@@ -32,6 +33,25 @@ class TestAddBylawsHtml < Minitest::Test
     with_formula(fb)
     load_it('add-bylaws-html', fb)
     assert_equal(1, bylaws(fb), fb.to_json)
+  end
+
+  def test_publishes_formulas_with_comments_before_the_award_operator
+    fb = Factbase.new
+    policy = fb.insert
+    policy.what = 'pmp'
+    policy.area = 'hr'
+    policy.first_bonus = "# Adopted in May\n  # Updated in June\n(award (give 10 'first'))"
+    policy.second_bonus = "( # Bonus formula\n award (give 20 'second'))"
+    policy.note = "# (award (give 30 'retired'))\nThe old bonus is retired."
+    policy.current_bonus = "(award (explain 'See #154') (give 40 'current'))"
+    assert_equal(10, Fbe::Award.new(policy.first_bonus).bill.points)
+    assert_equal(20, Fbe::Award.new(policy.second_bonus).bill.points)
+    load_it('add-bylaws-html', fb)
+    rendered = html(fb)
+    assert_includes(rendered, '<strong>10</strong>')
+    assert_includes(rendered, '<strong>20</strong>')
+    refute_includes(rendered, '<strong>30</strong>')
+    assert_includes(rendered, 'See #154')
   end
 
   def test_renders_award_formulas_with_indented_operators
