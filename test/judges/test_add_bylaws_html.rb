@@ -54,6 +54,22 @@ class TestAddBylawsHtml < Minitest::Test
     assert_includes(rendered, 'See #154')
   end
 
+  def test_replaces_the_published_bylaws_when_the_only_new_rule_starts_with_a_comment
+    fb = Factbase.new
+    with_formula(fb)
+    load_it('add-bylaws-html', fb)
+    assert_includes(html(fb), '<strong>10</strong>')
+    fb.query('(eq what "pmp")').delete!
+    policy = fb.insert
+    policy.what = 'pmp'
+    policy.area = 'hr'
+    policy.hr_bonus = "# New rate from June\n(award (give 25 'for a review'))"
+    load_it('add-bylaws-html', fb)
+    assert_equal(1, bylaws(fb))
+    assert_includes(html(fb), '<strong>25</strong>')
+    refute_includes(html(fb), '<strong>10</strong>')
+  end
+
   def test_renders_award_formulas_with_indented_operators
     fb = Factbase.new
     policy = fb.insert
