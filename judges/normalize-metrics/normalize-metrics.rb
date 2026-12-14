@@ -3,7 +3,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
-require 'fbe/delete'
 require 'fbe/fb'
 require 'fbe/overwrite'
 
@@ -47,10 +46,7 @@ end
       f.all_properties.select do |prop|
         prop.start_with?('n_some_') && !fresh.key?(prop) && !f["average_#{prop.delete_prefix('n_some_')}"].nil?
       end
-    unless obsolete.empty?
-      Fbe.delete(f, *obsolete)
-      f = Fbe.fb.query("(eq _id #{f._id})").each.first
-    end
+    obsolete.each { |prop| fresh[prop] = [] }
     next if fresh.empty?
     Fbe.overwrite(f, fresh)
   end
