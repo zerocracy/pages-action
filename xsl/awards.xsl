@@ -37,6 +37,20 @@
     <xsl:variable name="sunday" select="$monday + xs:dayTimeDuration('P7D')"/>
     <xsl:value-of select="$when &gt;= $monday and $when &lt; $sunday"/>
   </xsl:function>
+  <xsl:function name="z:last-reconciliation" as="element(f)?">
+    <!--
+    Factbase may export two payments at the same second in either order.
+    Keep the first record for older exports without numeric identifiers.
+    -->
+    <xsl:param name="recs" as="element(f)*"/>
+    <xsl:variable name="latest" select="max(for $rec in $recs return z:when($rec/when))"/>
+    <xsl:for-each select="$recs[z:when(when) = $latest]">
+      <xsl:sort select="if (_id castable as xs:integer) then xs:integer(_id) else ()" order="descending"/>
+      <xsl:if test="position() = 1">
+        <xsl:sequence select="."/>
+      </xsl:if>
+    </xsl:for-each>
+  </xsl:function>
   <xsl:function name="z:payable" as="xs:integer">
     <xsl:param name="name" as="xs:string"/>
     <xsl:sequence select="z:payable('', $name)"/>
@@ -50,8 +64,7 @@
     <xsl:param name="id" as="xs:string"/>
     <xsl:param name="name" as="xs:string"/>
     <xsl:variable name="recs" select="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:when(when) &lt;= xs:dateTime($today)]"/>
-    <xsl:variable name="latest" select="max(for $reconciliation in $recs return z:when($reconciliation/when))"/>
-    <xsl:variable name="rec" select="$recs[z:when(when) = $latest][1]"/>
+    <xsl:variable name="rec" select="z:last-reconciliation($recs)"/>
     <xsl:sequence select="if ($rec) then xs:integer(sum($fb/f[award and is_human = 1 and (if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:when(when) &gt; xs:dateTime(z:value($rec/since))]/award)) - xs:integer(z:value($rec/awarded)) + xs:integer(z:value($rec/balance)) else 0"/>
   </xsl:function>
   <xsl:function name="z:payables">
@@ -78,8 +91,7 @@
     <xsl:param name="id" as="xs:string"/>
     <xsl:param name="name" as="xs:string"/>
     <xsl:variable name="recs" select="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:when(when) &lt;= xs:dateTime($today)]"/>
-    <xsl:variable name="latest" select="max(for $reconciliation in $recs return z:when($reconciliation/when))"/>
-    <xsl:variable name="rec" select="$recs[z:when(when) = $latest][1]"/>
+    <xsl:variable name="rec" select="z:last-reconciliation($recs)"/>
     <xsl:choose>
       <xsl:when test="$rec">
         <xsl:for-each select="'awarded', 'since', 'balance', 'payout', 'when'">

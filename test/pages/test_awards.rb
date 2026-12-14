@@ -381,6 +381,46 @@ class TestAwards < Minitest::Test
     assert_equal('55', xml.xpath('/td/text()').to_s, xml)
   end
 
+  def test_selects_the_same_reconciliation_after_a_change_in_fact_order
+    payments =
+      [
+        [2, '2024-09-20T00:00:00Z', 0],
+        [10, '2024-09-20T02:00:00+02:00', 30],
+        [99, '2024-09-19T00:00:00Z', 90],
+        [111, '2024-09-27T00:00:00Z', 80]
+      ].map do |id, stamp, balance|
+        "<f><_id>#{id}</_id><what>reconciliation</what><who>42</who><when>#{stamp}</when>" \
+          "<since>2024-09-01T00:00:00Z</since><awarded>0</awarded><balance>#{balance}</balance><payout>0</payout></f>"
+      end
+    [payments, payments.reverse].each do |facts|
+      xml = xslt(
+        <<~XSL,
+          <r><amount><xsl:value-of select="z:payable('42', '')"/></amount>
+            <xsl:copy-of select="z:payables('42', '')"/></r>
+        XSL
+        "<fb>#{facts.join}</fb>",
+        'today' => '2024-09-26T04:04:04Z'
+      )
+      assert_equal('30', xml.xpath('/r/amount').text, xml)
+      assert_equal('30', xml.xpath('/r/td').text, xml)
+      assert_includes(xml.at_xpath('/r/td')['title'], 'payable equal to 30')
+    end
+  end
+
+  def test_keeps_the_first_reconciliation_when_no_identifiers_break_the_tie
+    facts =
+      [12, 30].map do |balance|
+        '<f><what>reconciliation</what><who_name>alice</who_name><when>2024-09-20T00:00:00Z</when>' \
+          "<since>2024-09-01T00:00:00Z</since><awarded>0</awarded><balance>#{balance}</balance><payout>0</payout></f>"
+      end
+    xml = xslt(
+      %q{<r><xsl:copy-of select="z:payables('alice')"/></r>},
+      "<fb>#{facts.join}</fb>",
+      'today' => '2024-09-26T04:04:04Z'
+    )
+    assert_equal('12', xml.xpath('/r/td').text, xml)
+  end
+
   def test_fn_monday
     xml = xslt(
       '<r><xsl:value-of select="z:monday(1)"/></r>',
