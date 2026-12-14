@@ -121,6 +121,34 @@ class TestMakefile < Minitest::Test
     end
   end
 
+  def test_overlapping_make_invocations_do_not_lose_a_completed_renderer_download
+    Dir.mktmpdir do |dir|
+      FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
+      FileUtils.mkdir_p(File.join(dir, 'bin'))
+      fetch = File.join(dir, 'bin/wget')
+      File.write(fetch, <<~SH)
+        #!/usr/bin/env bash
+        set -eu
+        while [ "$1" != -O ]; do shift; done
+        printf '%s' "$RESULT" > "$2"
+        if [ "$RESULT" != nested ]; then
+          RESULT=nested make "$JAR"
+          exit "$RESULT"
+        fi
+      SH
+      FileUtils.chmod(0o755, fetch)
+      jar = 'target/xmlresolver-6.1.1.jar'
+      env = { 'HOME' => dir, 'PATH' => "#{dir}/bin:#{ENV.fetch('PATH')}", 'JAR' => jar }
+      %w[0 4].each do |result|
+        out, status = Open3.capture2e(env.merge('RESULT' => result), 'make', '-C', dir, jar)
+        assert_equal(result == '0', status.success?, out)
+        assert_equal(result == '0' ? '0' : 'nested', File.read(File.join(dir, jar)))
+        assert_equal([File.basename(jar)], Dir.children(File.join(dir, 'target')))
+        File.unlink(File.join(dir, jar))
+      end
+    end
+  end
+
   def test_rebuilds_the_docker_image_after_a_stylesheet_changes
     Dir.mktmpdir do |dir|
       FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
