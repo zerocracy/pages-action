@@ -7,6 +7,25 @@ require 'factbase'
 require_relative '../test__helper'
 
 class TestIndexEva < Minitest::Test
+  def test_leaves_retired_measurements_untouched
+    fb = Factbase.new
+    rows =
+      Array.new(3) do
+        fact = fb.insert
+        fact.what = 'earned-value'
+        fact.when = Time.utc(2024, 7, 1)
+        fact.ev = 15
+        fact.ac = 10
+        fact.pv = 30
+        fact
+      end
+    rows[0].stale = 'yes'
+    rows[1].tombstone = Time.utc(2024, 7, 2)
+    load_it('index-eva', fb)
+    assert_equal([nil, nil, [1.5]], rows.map { |fact| fact['n_cpi'] }, fb.to_json)
+    assert_equal([nil, nil, [0.5]], rows.map { |fact| fact['n_spi'] }, fb.to_json)
+  end
+
   def test_adds_both_indexes
     fb = Factbase.new
     f = fb.insert
