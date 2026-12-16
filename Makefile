@@ -107,15 +107,20 @@ target/xmlresolver-6.1.1.jar: maven_path = org/xmlresolver/xmlresolver/6.1.1/xml
 target/xmlresolver-6.1.1-data.jar: maven_path = org/xmlresolver/xmlresolver/6.1.1/xmlresolver-6.1.1-data.jar
 $(XMLRESOLVER): Makefile
 
+# A failing invocation must not delete a JAR another invocation just published.
+.PRECIOUS: $(SAXON) $(XMLRESOLVER)
 $(SAXON) $(XMLRESOLVER): | target
 	p=$(maven_path)
 	m2=$${HOME}/.m2/repository/$${p}
+	stage=$$(mktemp -d "$@.XXXXXX")
+	jar=$${stage}/$(@F)
+	trap 'rm -f "$${jar}"; rmdir "$${stage}"' EXIT
 	if [ -e "$${m2}" ]; then
-		cp "$${m2}" "$@"
+		cp "$${m2}" "$${jar}"
 	else
-		wget --no-verbose --tries=3 --retry-on-http-error=429,500,502,503,504 -O "$@.tmp" "https://repo.maven.apache.org/maven2/$${p}"
-		mv "$@.tmp" "$@"
+		wget --no-verbose --tries=3 --retry-on-http-error=429,500,502,503,504 -O "$${jar}" "https://repo.maven.apache.org/maven2/$${p}"
 	fi
+	mv "$${jar}" "$@"
 
 install: $(SAXON) | target
 	./makes/install.sh
