@@ -547,6 +547,15 @@ class TestVitals < Minitest::Test
     assert_includes(File.read(f).gsub(/\s+/, ''), '.assessmentpre{white-space:pre-wrap}')
   end
 
+  def test_long_project_and_repository_names_can_wrap
+    path = File.join(__dir__, '../../target/css/main.css')
+    skip("File not found:  #{path}") unless File.exist?(path)
+    rules = File.read(path).scan(/([^{}]+)\{[^{}]*overflow-wrap:\s*anywhere\b[^{}]*\}/)
+    selectors = rules.flatten.flat_map { |rule| rule.split(',').map(&:strip) }
+    assert_includes(selectors, 'header')
+    assert_includes(selectors, '.repositories')
+  end
+
   private
 
   def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', award: 14)
