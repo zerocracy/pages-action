@@ -110,10 +110,11 @@ $(XMLRESOLVER): Makefile
 $(SAXON) $(XMLRESOLVER): | target
 	p=$(maven_path)
 	m2=$${HOME}/.m2/repository/$${p}
-	if [ -e "$${m2}" ]; then
+	if [ -f "$${m2}" ] && [ -s "$${m2}" ]; then
 		cp "$${m2}" "$@"
 	else
 		wget --no-verbose --tries=3 --retry-on-http-error=429,500,502,503,504 -O "$@.tmp" "https://repo.maven.apache.org/maven2/$${p}"
+		test -s "$@.tmp"
 		mv "$@.tmp" "$@"
 	fi
 
