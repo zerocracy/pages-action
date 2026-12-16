@@ -381,6 +381,22 @@ class TestAwards < Minitest::Test
     assert_equal('55', xml.xpath('/td/text()').to_s, xml)
   end
 
+  def test_reads_whole_days_from_a_floating_point_policy
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><what>pmp</what><area>hr</area><days_of_running_balance t="F">7.0</days_of_running_balance></f>
+          <f><who>7</who><is_human>1</is_human><when>2024-06-03T12:00:00Z</when><award>20</award></f>
+          <f><who>7</who><is_human>1</is_human><when>2024-06-10T11:00:01Z</when><award>3</award></f>
+        </fb>
+      XML
+      'today' => '2024-06-10T12:00:00Z'
+    )
+    assert_equal('3', xml.at_xpath('//tfoot/tr/td[last()]')['data-text'], xml)
+    assert_equal(1, xml.xpath('//thead/tr/th[starts-with(text(), "w")]').size, xml)
+  end
+
   def test_fn_monday
     xml = xslt(
       '<r><xsl:value-of select="z:monday(1)"/></r>',
