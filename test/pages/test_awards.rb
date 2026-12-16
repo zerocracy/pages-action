@@ -11,6 +11,26 @@ require 'qbash'
 require_relative '../test__helper'
 
 class TestAwards < Minitest::Test
+  def test_keeps_an_exact_point_after_offsetting_large_awards
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><who>42</who><is_human>1</is_human><when>2024-06-03T00:00:00Z</when><award>9007199254740993</award></f>
+          <f><who>42</who><is_human>1</is_human><when>2024-06-04T00:00:00Z</when><award>-9007199254740992</award></f>
+          <f><who>42</who><what>reconciliation</what><when>2024-06-01T00:00:00Z</when>
+            <since>2024-05-01T00:00:00Z</since><awarded>0</awarded><balance>8</balance><payout>0</payout></f>
+        </fb>
+      XML
+      'today' => '2024-06-05T00:00:00Z'
+    )
+    row = xml.at_xpath('//tbody/tr[1]')
+    assert_equal('1', row.at_xpath('td[last()-1]')['data-text'], xml)
+    assert_equal('1', row.at_xpath('td[last()-2]')['data-text'], xml)
+    assert_equal('9', row.at_xpath('td[last()]').text.strip, xml)
+    assert_equal('1', xml.at_xpath('//tfoot/tr/td[last()-1]')['data-text'], xml)
+  end
+
   def test_uses_the_first_nonblank_value_of_an_identity_name
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
