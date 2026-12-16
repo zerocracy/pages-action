@@ -7,6 +7,27 @@ require 'factbase'
 require_relative '../test__helper'
 
 class TestCopyWhoNames < Minitest::Test
+  def test_uses_the_active_identity_when_newer_name_records_were_retired
+    fb = Factbase.new
+    %w[alice stale-login retired-login].each_with_index do |login, idx|
+      identity = fb.insert
+      identity.what = 'who-has-name'
+      identity.who = 42
+      identity.name = login
+      identity.when = Time.utc(2024, 6, idx + 1)
+      identity.stale = 'who' if idx == 1
+      identity.tombstone = 'duplicate' if idx == 2
+    end
+    award = fb.insert
+    award.what = 'award'
+    award.who = 42
+    award.when = Time.utc(2024, 6, 4)
+    award.award = 5
+    award.why = 'for contributing'
+    load_it('copy-who-names', fb)
+    assert_equal(['alice'], award['who_name'], fb.to_json)
+  end
+
   def test_uses_the_first_nonblank_value_of_an_identity_name
     fb = Factbase.new
     identity = fb.insert
