@@ -102,10 +102,20 @@ clean:
 
 # Saxon 13 requires Java 17+ and both XML Resolver artifacts from its Maven POM.
 $(SAXON): maven_path = net/sf/saxon/Saxon-HE/13.1/Saxon-HE-13.1.jar
-$(SAXON): Makefile $(XMLRESOLVER)
+$(SAXON): Makefile $(XMLRESOLVER) | prune-resolvers
 target/xmlresolver-6.1.1.jar: maven_path = org/xmlresolver/xmlresolver/6.1.1/xmlresolver-6.1.1.jar
 target/xmlresolver-6.1.1-data.jar: maven_path = org/xmlresolver/xmlresolver/6.1.1/xmlresolver-6.1.1-data.jar
 $(XMLRESOLVER): Makefile
+
+# Java expands target/* to every jar, including resolver releases from older builds.
+.PHONY: prune-resolvers
+prune-resolvers: $(XMLRESOLVER)
+	for jar in target/xmlresolver-*.jar; do
+		[[ "$$jar" =~ ^target/xmlresolver-[0-9]+\.[0-9]+\.[0-9]+(-data)?\.jar$$ ]] || continue
+		if [[ " $(XMLRESOLVER) " != *" $$jar "* ]]; then
+			rm -f -- "$$jar"
+		fi
+	done
 
 $(SAXON) $(XMLRESOLVER): | target
 	p=$(maven_path)
