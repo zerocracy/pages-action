@@ -186,6 +186,30 @@ class TestAwards < Minitest::Test
     )
   end
 
+  def test_reads_the_human_flag_before_summing_awards
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><who>42</who><is_human>
+            <v>1</v>
+            <v>1</v>
+          </is_human><award>5</award><when>2024-06-03T00:00:00Z</when></f>
+          <f><who>42</who><is_human>1</is_human><award>2</award><when>2024-06-04T00:00:00Z</when></f>
+          <f><who>7</who><is_human><v>0</v><v>0</v></is_human><award>9</award><when>2024-06-03T00:00:00Z</when></f>
+          <f><who>42</who><what>reconciliation</what><when>2024-06-01T00:00:00Z</when>
+            <since>2024-05-01T00:00:00Z</since><awarded>0</awarded><balance>8</balance><payout>0</payout></f>
+        </fb>
+      XML
+      'today' => '2024-06-05T00:00:00Z'
+    )
+    row = xml.at_xpath('//tbody/tr[1]')
+    assert_equal('7', row.at_xpath('td[last()-1]')['data-text'], xml)
+    assert_equal('15', row.at_xpath('td[last()]').text.strip, xml)
+    assert_equal('7', xml.at_xpath('//tfoot/tr/td[last()-1]')['data-text'], xml)
+    assert_empty(xml.xpath('//tbody/tr/td[@class="avatar" and @title="7"]'), xml)
+  end
+
   def test_fn_payables
     xml = xslt(
       "<xsl:copy-of select=\"z:payables('dude')\"/>",
