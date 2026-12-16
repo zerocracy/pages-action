@@ -127,6 +127,17 @@ class TestOutdated < Minitest::Test
     assert_includes(calls.first, 'The information is most probably outdated.', calls)
   end
 
+  def test_warns_about_historical_data_on_a_page_generated_just_now
+    calls = warn_about(0, 0, cutoff: 7 * 24 * 3600)
+    assert_equal(1, calls.size, calls)
+    assert_includes(calls.first, 'The report cutoff was 7 days ago.', calls)
+  end
+
+  def test_warns_about_an_old_page_even_when_the_cutoff_is_in_the_future
+    calls = warn_about(7 * 24 * 3600, 0, cutoff: -24 * 3600)
+    assert_includes(calls.first, 'This page was generated 7 days ago.', calls)
+  end
+
   def test_removes_the_warning_from_a_page_younger_than_a_day
     assert_equal(['remove'], warn_about(23 * 60 * 60, 1))
   end
@@ -145,12 +156,15 @@ class TestOutdated < Minitest::Test
     out
   end
 
-  def warn_about(age, warnings)
+  def warn_about(age, warnings, cutoff: age)
     script = [
       'const calls = [];',
       'global.$ = (s) => {',
       "  if (s === '#generated-time') {",
       "    return { attr: () => new Date(Date.now() - #{age * 1000}).toISOString() };",
+      '  }',
+      "  if (s === '#report-cutoff') {",
+      "    return { attr: () => new Date(Date.now() - #{cutoff * 1000}).toISOString() };",
       '  }',
       "  if (s === '#page-outdated-warning') {",
       "    return { length: #{warnings}, text: (t) => calls.push(`text: ${t}`), remove: () => calls.push('remove') };",

@@ -76,10 +76,18 @@ function displayOutdatedWarning() {
     console.error("Could not parse the generated time");
     return;
   }
-  const age = Date.now() - time;
+  const cutoff = Date.parse($("#report-cutoff").attr("datetime"));
+  const now = Date.now();
+  const threshold = OUTDATED_THRESHOLD_HOURS * TIME_UNITS.HOUR;
+  let description;
+  if (now - time > threshold) {
+    description = `This page was generated ${formatRelativeTime(now - time, new Date(time))}.`;
+  } else if (now - cutoff > threshold) {
+    description = `The report cutoff was ${formatRelativeTime(now - cutoff, new Date(cutoff))}.`;
+  }
   const warning = $("#page-outdated-warning");
-  if (age > OUTDATED_THRESHOLD_HOURS * TIME_UNITS.HOUR) {
-    const message = `This page was generated ${formatRelativeTime(age, new Date(time))}. The information is most probably outdated.`;
+  if (description) {
+    const message = `${description} The information is most probably outdated.`;
     if (warning.length === 0) {
       $('footer').prepend(`<p id="page-outdated-warning" class='red'>${message}</p>`);
     } else if (warning.text() !== message) {
