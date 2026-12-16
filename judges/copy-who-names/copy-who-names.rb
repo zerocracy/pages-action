@@ -17,16 +17,17 @@ names =
   end.sort_by do |f, login|
     stamp = f['when']&.min
     [stamp.nil? ? 0 : 1, stamp || Time.at(0), login]
-  end.to_h { |f, login| [f.who, login] }
+  end.to_h { |f, login| [[f['where']&.first || 'github', f.who], login] }
 
 Fbe.fb.query(
   '(and
     (not (eq what "who-has-name"))
     (or (exists award) (eq what "reconciliation"))
     (exists who)
+    (or (not (exists where)) (one where))
     (not (exists who_name)))'
 ).each do |f|
-  n = names[f.who]
+  n = names[[f['where']&.first || 'github', f.who]]
   next if n.nil?
   f.who_name = n
 end

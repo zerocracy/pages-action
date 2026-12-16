@@ -7,6 +7,39 @@ require 'factbase'
 require_relative '../test__helper'
 
 class TestCopyWhoNames < Minitest::Test
+  def test_keeps_award_recipients_with_the_same_numeric_id_on_different_providers_separate
+    fb = Factbase.new
+    awards =
+      %w[github gitlab].each_with_index.map do |site, day|
+        identity = fb.insert
+        identity.what = 'who-has-name'
+        identity.where = site
+        identity.where = 'gitlab' if site == 'github'
+        identity.who = 42
+        identity.name = "login-#{site}"
+        identity.when = Time.utc(2024, 6, day + 1)
+        award = fb.insert
+        award.what = 'award'
+        award.who = 42
+        award.where = site unless site == 'github'
+        award.when = Time.utc(2024, 6, 4)
+        award.award = 5
+        award.why = 'for contributing'
+        award
+      end
+    legacy = fb.insert
+    legacy.what = 'award'
+    legacy.who = 42
+    legacy.where = 'github'
+    legacy.where = 'gitlab'
+    legacy.when = Time.utc(2024, 6, 4)
+    legacy.award = 5
+    legacy.why = 'for contributing'
+    load_it('copy-who-names', fb)
+    assert_equal(%w[login-github login-gitlab], awards.map(&:who_name))
+    assert_nil(legacy['who_name'])
+  end
+
   def test_uses_the_first_nonblank_value_of_an_identity_name
     fb = Factbase.new
     identity = fb.insert
