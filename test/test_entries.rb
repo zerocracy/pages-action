@@ -39,6 +39,16 @@ class TestEntries < Minitest::Test
     end
   end
 
+  def test_rejects_an_entries_directory_without_shell_tests
+    with_entries do |base|
+      File.unlink(File.join(base, 'entries/pass.sh'))
+      File.write(File.join(base, 'entries/README.md'), 'Test fixtures')
+      out, status = run_entries(base)
+      refute_predicate(status, :success?, out)
+      assert_includes(out, 'No entry scripts found')
+    end
+  end
+
   def test_runs_in_a_checkout_with_quotes_and_spaces
     with_entries('entries-"quoted" ') do |base|
       write_script(base, 'entries/pass.sh', 'pwd; printf "%s\n" "$1"')
