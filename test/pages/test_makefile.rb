@@ -9,6 +9,37 @@ require 'tmpdir'
 require_relative '../test__helper'
 
 class TestMakefile < Minitest::Test
+  def test_keeps_fixture_reports_out_of_the_workflow_step_summary
+    Dir.mktmpdir do |dir|
+      FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
+      %w[makes target/fb target/css target/js].each { |path| FileUtils.mkdir_p(File.join(dir, path)) }
+      inputs = %w[target/fb/sample.fb target/css/main.css target/js/test.js target/saxon.jar html-minifier-config.json]
+      inputs.each do |f|
+        File.write(File.join(dir, f), '')
+      end
+      %w[entry.sh makes/entries.sh].each do |file|
+        path = File.join(dir, file)
+        File.write(path, <<~SH)
+          #!/usr/bin/env bash
+          echo "$0" >> calls
+          if [ -n "$GITHUB_STEP_SUMMARY" ]; then echo fixture >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -n "$INPUT_OUTPUT" ]; then mkdir -p "$INPUT_OUTPUT"; fi
+        SH
+        FileUtils.chmod(0o755, path)
+      end
+      summary = File.join(dir, 'summary.md')
+      File.write(summary, "Build results\n")
+      out, status = Open3.capture2e(
+        { 'GITHUB_STEP_SUMMARY' => summary },
+        'make', '-C', dir, 'target/output/sample', 'entries', 'XSLS=', '-o', 'assets',
+        '-o', 'target/fb/sample.fb', '-o', 'target/css/main.css', '-o', 'target/js/test.js', '-o', 'target/saxon.jar'
+      )
+      assert_predicate(status, :success?, out)
+      assert_equal(2, File.readlines(File.join(dir, 'calls')).size)
+      assert_equal("Build results\n", File.read(summary))
+    end
+  end
+
   def test_records_the_image_from_the_same_build_that_tags_it
     Dir.mktmpdir do |dir|
       FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
