@@ -10,8 +10,8 @@ $(() => {
     if (navigator.clipboard) {
       if (window.isSecureContext) {
         navigator.clipboard.writeText(text).then(() => {
-          const $check = $('<span class="darkgreen"> ✓</span>');
-          $this.after($check);
+          const $check = $('<span class="darkgreen"> ✓ Copied</span>');
+          $this.siblings('[role="status"]').append($check);
           $check.delay(1000).fadeOut(() => $check.remove());
         }).catch(() => {
           alert('Failed to copy to clipboard!');
