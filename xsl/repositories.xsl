@@ -10,13 +10,14 @@
     <xsl:sequence select="concat($n, ' ', $noun, if (string($n) = '1') then '' else 's')"/>
   </xsl:function>
   <xsl:template match="/" mode="repositories">
-    <xsl:if test="/fb/f[what='repo-details']">
+    <xsl:variable name="repositories" select="/fb/f[what='repo-details' and not((stale[not(v)], stale/v)='repository')]"/>
+    <xsl:if test="$repositories">
       <div class="repositories">
         <h2>
           <xsl:text>Repositories where the work is happening</xsl:text>
         </h2>
         <ul>
-          <xsl:for-each select="/fb/f[what='repo-details']">
+          <xsl:for-each select="$repositories">
             <xsl:sort select="lower-case(z:value(repository_name))"/>
             <xsl:variable name="repo" select="z:value(repository_name)"/>
             <xsl:variable name="updated" select="z:value(updated_at)"/>

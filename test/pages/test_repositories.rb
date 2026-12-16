@@ -25,6 +25,20 @@ class TestRepositories < Minitest::Test
     assert_equal('2024-10-01T10:00:00Z', row.at_xpath('time')['datetime'])
   end
 
+  def test_omits_details_marked_stale_for_the_repository
+    records = [
+      '<f><what>repo-details</what><repository_name>org/retired</repository_name><stale>repository</stale></f>',
+      '<f><what>repo-details</what><repository_name>org/old</repository_name>' \
+      '<stale><v>who</v><v>repository</v></stale></f>'
+    ].join
+    stylesheet = "<r><xsl:apply-templates select='/' mode='repositories'/></r>"
+    empty = xslt(stylesheet, "<fb>#{records}</fb>")
+    assert_empty(empty.xpath('//div[@class="repositories"]'))
+    active = '<f><what>repo-details</what><repository_name>org/current</repository_name><stale>who</stale></f>'
+    xml = xslt(stylesheet, "<fb>#{records}#{active}</fb>")
+    assert_equal(['org/current'], xml.xpath('//li/a').map(&:text))
+  end
+
   def test_shows_only_available_figures_for_repositories
     facts =
       ['', '<stars>0</stars><open_issues>1</open_issues>'].each_with_index.map do |fields, i|
