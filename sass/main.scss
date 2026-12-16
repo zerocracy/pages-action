@@ -54,3 +54,21 @@ header {
 .ff {
     font-family: monospace;
 }
+
+@media (max-width: 1024px) {
+    .dot-table {
+        overflow-x: auto;
+    }
+
+    .dot-table thead {
+        display: table-header-group;
+    }
+
+    .dot-table tr {
+        display: table-row;
+    }
+
+    .dot-table :is(th, td) {
+        display: table-cell;
+    }
+}
