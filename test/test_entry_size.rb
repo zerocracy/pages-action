@@ -58,6 +58,24 @@ class TestEntrySize < Minitest::Test
     end
   end
 
+  def test_marks_only_the_download_larger_than_one_megabyte
+    with_workspace do |source, dir, input|
+      %w[xml html].each do |large|
+        File.write(File.join(dir, 'print.xml'), '<fb/>'.ljust(large == 'xml' ? 1_000_001 : 1_000_000))
+        File.write(File.join(dir, 'print.html'), '<html></html>'.ljust(large == 'html' ? 1_000_001 : 1_000_000))
+        stdout, stderr, status = run_entry(source, dir, input)
+        assert_predicate(status, :success?, "#{stdout}\n#{stderr}")
+        report = Nokogiri::HTML(File.read(File.join(dir, 'output/input facts-vitals.html')))
+        marked =
+          %w[xml html].select do |format|
+            link = report.at_css("footer a[href='input facts.#{format}']")
+            link.next_sibling.text.start_with?(' (over 1 MB)')
+          end
+        assert_equal([large], marked)
+      end
+    end
+  end
+
   def test_keeps_published_files_when_a_destination_is_a_directory
     with_workspace do |source, dir, input|
       badge = File.join(dir, 'output/input facts-badge.svg')
@@ -93,7 +111,12 @@ class TestEntrySize < Minitest::Test
           set -eu
           case "$1" in
             update) printf 'updated' >> "${@: -1}" ;;
-            print) printf '<fb size="1"><f><note>hello</note></f></fb>' > "${@: -1}" ;;
+            print)
+              if [[ -f "print.$3" ]]; then
+                cp "print.$3" "${@: -1}"
+              else
+                printf '<fb size="1"><f><note>hello</note></f></fb>' > "${@: -1}"
+              fi ;;
           esac
         SH
       )

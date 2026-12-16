@@ -487,12 +487,11 @@ class TestVitals < Minitest::Test
     html = generate_vitals_html
     assert_includes(html, '3 facts, version')
     refute_match(/title="\d+ bytes"/, html)
-    refute_includes(html, "(they're big)")
+    refute_includes(html, '(over 1 MB)')
   end
 
-  def test_uses_the_byte_size_for_the_large_file_note
-    refute_includes(generate_vitals_html(bytes: 1_000_000), "(they're big)")
-    assert_includes(generate_vitals_html(bytes: 1_000_001), "(they're big)")
+  def test_does_not_use_the_binary_size_for_download_warnings
+    refute_includes(generate_vitals_html(bytes: 1_000_001), '(over 1 MB)')
   end
 
   def test_says_there_is_no_dot_information_without_dimensions
