@@ -21,6 +21,21 @@ class TestCopyRepoNames < Minitest::Test
     assert_equal([12_345, 67_890], ids.sort)
   end
 
+  def test_skips_invalid_repository_ids_without_losing_the_valid_ones
+    fb = Factbase.new
+    invalid = ['missing-owner', 'acme/project', 0, -1]
+    [111, *invalid, 222].each do |id|
+      fact = fb.insert
+      fact.where = 'github'
+      fact.repository = id
+    end
+    log = Loog::Buffer.new(level: Logger::WARN)
+    load_it('copy-repo-names', fb, { 'testing' => true }, log)
+    ids = fb.query('(eq what "repo-details")').each.map(&:repository)
+    assert_equal([111, 222], ids.sort)
+    invalid.each { |id| assert_includes(log.to_s, id.inspect) }
+  end
+
   def test_refreshes_existing_repository_details
     fb = Factbase.new
     award = fb.insert
