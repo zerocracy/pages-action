@@ -390,6 +390,8 @@ class TestVitals < Minitest::Test
   def test_counts_the_contributors_in_the_description_by_who
     {
       '<who>1</who></f><f><when>2024-09-01T00:00:00Z</when><award>5</award><who>2</who>' => '2 contributors',
+      '<who><v>42</v><v>99</v></who></f><f><when>2024-09-01T00:00:00Z</when><award>5</award><who>42</who>' =>
+        '1 contributor',
       '<who>1</who><who_name>old</who_name></f><f><when>2024-09-01T00:00:00Z</when><award>5</award><who>1</who>' \
       '<who_name>new</who_name>' => '1 contributor'
     }.each do |tail, people|
