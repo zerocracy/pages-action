@@ -392,7 +392,8 @@
               <br/>
               <xsl:text>The higher the number, the better the discipline you maintain. </xsl:text>
               <xsl:if test="$url != ''">
-                <button type="button" data-text="[![discipline]({$url}/{$name}-badge.svg)]({$url}/{$name}-vitals.html)" class="copy">
+                <xsl:variable name="destination" select="replace(concat($url, '/', $name), '([()])', '\\$1')"/>
+                <button type="button" data-text="[![discipline]({$destination}-badge.svg)]({$destination}-vitals.html)" class="copy">
                   <xsl:text>Copy badge Markdown</xsl:text>
                 </button>
               </xsl:if>
