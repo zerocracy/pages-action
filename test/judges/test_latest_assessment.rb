@@ -83,4 +83,22 @@ class TestLatestAssessment < Minitest::Test
     assert_equal('Valid assessment', summaries.first.text, fb.to_json)
     assert_equal(1, summaries.first.total, fb.to_json)
   end
+
+  def test_refresh_keeps_the_source_assessment_sharing_the_summary_id
+    fb = Factbase.new
+    source = fb.insert
+    source._id = 7
+    source.what = 'assessment'
+    source.when = Time.utc(2024, 6, 10)
+    source.text = 'Release completed.'
+    stale = fb.insert
+    stale._id = 7
+    stale.what = 'latest-assessment'
+    stale.text = 'Waiting for release.'
+    before = fb.export
+    loog = Loog::Buffer.new
+    load_it('latest-assessment', fb, { 'today' => '2024-06-15T00:00:00Z' }, loog)
+    assert_equal(before, fb.export)
+    assert_includes(loog.to_s, 'a summary ID is shared')
+  end
 end
