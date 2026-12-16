@@ -32,6 +32,18 @@ class TestBadge < Minitest::Test
     assert_includes(texts, '+0.0', xml)
   end
 
+  def test_scales_the_entire_badge_when_its_viewport_is_resized
+    [[0, 93], [55, 103], [-100, 109]].each do |score, width|
+      xml = badge_svg(
+        "<fb><f><award>#{score}</award><when>2023-12-01T00:00:00Z</when></f></fb>",
+        "adless=#{score.negative?}"
+      )
+      svg = xml.root
+      assert_equal([width.to_s, '20'], [svg['width'], svg['height']])
+      assert_equal("0 0 #{width} 20", svg['viewBox'])
+    end
+  end
+
   def test_hides_logo_when_adless
     xml = badge_svg('<fb/>', 'adless=true')
     assert_empty(xml.xpath("//*[local-name()='g'][@transform]"), xml)
