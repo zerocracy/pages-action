@@ -11,6 +11,45 @@ require 'qbash'
 require_relative '../test__helper'
 
 class TestAwards < Minitest::Test
+  def test_uses_a_single_stored_login_for_awards_and_reconciliations
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><who>42</who><who_name><v> </v><v>carol</v><v>former</v></who_name><is_human>1</is_human>
+            <when>2024-06-01T00:00:00Z</when><award>2</award></f>
+          <f><who_name><v>alice</v><v>former</v></who_name><is_human>1</is_human>
+            <when>2024-06-01T00:00:00Z</when><award>5</award></f>
+          <f><who_name>alice</who_name><is_human>1</is_human>
+            <when>2024-06-02T00:00:00Z</when><award>3</award></f>
+          <f><what>reconciliation</what><who_name><v>alice</v><v>old</v></who_name>
+            <when>2024-05-31T00:00:00Z</when><since>2024-05-01T00:00:00Z</since>
+            <awarded>0</awarded><payout>0</payout><balance>10</balance></f>
+        </fb>
+      XML
+      'today' => '2024-06-03T00:00:00Z'
+    )
+    rows = xml.xpath('//tbody/tr[td[@class="avatar"]]')
+    links = rows.map { |row| row.at_xpath('td/a')['href'] }
+    assert_equal(%w[https://github.com/alice https://github.com/carol], links)
+    assert_equal([8, 18], rows.first.xpath('td[position() >= last() - 1]').map { |td| td.text.to_i })
+  end
+
+  def test_preserves_the_rows_of_unnamed_awards
+    names = ['<who_name/>', '<who_name> </who_name>', '<who_name><v/><v/></who_name>', '']
+    facts =
+      names.zip([2, 3, 5, 11]).map do |name, points|
+        "<f>#{name}<award>#{points}</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f>"
+      end
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>", "<fb>#{facts.join}</fb>",
+      'today' => '2024-06-03T00:00:00Z'
+    )
+    rows = xml.xpath('//tbody/tr[td[@class="avatar"]]/td[last()]')
+    assert_equal([3, 7], rows.map { |cell| cell['data-text'].to_i }.sort)
+    assert_equal('21', xml.at_xpath('//tfoot/tr/td[last()]')['data-text'])
+  end
+
   def test_uses_the_first_nonblank_value_of_an_identity_name
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
