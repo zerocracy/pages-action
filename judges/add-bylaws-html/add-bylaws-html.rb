@@ -31,7 +31,10 @@ rendered = htmls.join
 bylaws = Fbe.fb.query('(eq what "bylaws")')
 existing = bylaws.each.take(2)
 return if existing.one? && existing.first['html'] == [rendered]
-bylaws.delete!
-s = Fbe.fb.insert
-s.what = 'bylaws'
-s.html = rendered
+$fb.txn do |transaction|
+  fb = Fbe.fb(fb: transaction, global: {})
+  fb.query('(eq what "bylaws")').delete!
+  s = fb.insert
+  s.what = 'bylaws'
+  s.html = rendered
+end
