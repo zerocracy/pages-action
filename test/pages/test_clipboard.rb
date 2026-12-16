@@ -8,6 +8,36 @@ require 'open3'
 require_relative '../test__helper'
 
 class TestClipboard < Minitest::Test
+  def test_reports_failures_before_the_clipboard_returns_a_promise
+    source = File.read(File.join(__dir__, '../../js/clipboard.js'))
+    script = <<~JS
+      const events = [];
+      let handler;
+      let clipboard;
+      global.alert = message => events.push(message);
+      global.window = { isSecureContext: true };
+      Object.defineProperty(globalThis, 'navigator', { value: { get clipboard() { return clipboard; } } });
+      const button = {
+        click(callback) { handler = callback; },
+        attr() { return 'badge'; },
+        after() { events.push('checkmark'); }
+      };
+      global.$ = arg => typeof arg === 'function' ? arg() : button;
+      #{source}
+      (async () => {
+        for (const service of [{}, { writeText() { throw new Error('not available'); } }]) {
+          clipboard = service;
+          handler({ currentTarget: button });
+          await new Promise(resolve => setImmediate(resolve));
+        }
+        process.stdout.write(JSON.stringify(events));
+      })();
+    JS
+    out, status = Open3.capture2e('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    assert_equal(['The clipboard is inaccessible!', 'Failed to copy to clipboard!'], JSON.parse(out))
+  end
+
   def test_removes_the_checkmark_once_it_has_faded
     markdown = '[![Vitals](https://example.com/badge.svg)](https://example.com/vitals.html)'
     script = [
