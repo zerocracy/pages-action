@@ -12,9 +12,11 @@
     the answer, so that a fact written twice still lands in one place instead
     of taking the whole page down with a type error. A fact with no "when"
     at all answers with nothing, the way reading the property directly did.
+    As with the action input for today, a timestamp without a zone is UTC.
     -->
     <xsl:param name="w" as="element()*"/>
-    <xsl:sequence select="min(for $v in ($w/v, $w[not(v)]) return xs:dateTime($v))"/>
+    <xsl:variable name="times" as="xs:dateTime*" select="for $v in ($w/v, $w[not(v)]) return xs:dateTime($v)"/>
+    <xsl:sequence select="min(for $t in $times return if (exists(timezone-from-dateTime($t))) then $t else adjust-dateTime-to-timezone($t, xs:dayTimeDuration('PT0S')))"/>
   </xsl:function>
   <xsl:function name="z:day" as="xs:string">
     <!--
