@@ -18,6 +18,7 @@
   <xsl:param name="version" as="xs:string"/>
   <xsl:param name="latest-version" as="xs:string"/>
   <xsl:param name="fbe" as="xs:string"/>
+  <xsl:param name="source-facts" as="xs:integer?" select="()"/>
   <xsl:param name="factbase-bytes" as="xs:integer?" select="()"/>
   <xsl:param name="adless" as="xs:string"/>
   <xsl:variable name="ads" as="xs:boolean" select="$adless != 'true'"/>
@@ -373,6 +374,11 @@
                 <xsl:text> (they're big)</xsl:text>
               </xsl:if>
               <xsl:text>.</xsl:text>
+              <xsl:if test="$source-facts != count(fb/f)">
+                <xsl:text> The downloads contain </xsl:text>
+                <xsl:value-of select="z:counted($source-facts, 'source fact')"/>
+                <xsl:text>.</xsl:text>
+              </xsl:if>
             </p>
             <xsl:if test="$ads">
               <p>
