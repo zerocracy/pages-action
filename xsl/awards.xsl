@@ -8,7 +8,8 @@
     <xsl:param name="identity" as="element(f)"/>
     <xsl:sequence select="string(($identity/name/v | $identity/name[not(v)])[normalize-space(.) != ''][1])"/>
   </xsl:function>
-  <xsl:variable name="days" select="z:pmp('hr', 'days_of_running_balance', '28')"/>
+  <xsl:variable name="configured-days" select="normalize-space(z:pmp('hr', 'days_of_running_balance', ''))"/>
+  <xsl:variable name="days" select="if ($configured-days = '') then '28' else $configured-days"/>
   <xsl:variable name="weeks" select="xs:integer(ceiling(xs:float($days) div 7))"/>
   <xsl:variable name="since" select="xs:dateTime($today) - xs:dayTimeDuration(concat('P', $days, 'D'))"/>
   <xsl:variable name="facts" select="$fb/f[award and z:when(when) &gt; $since and z:when(when) &lt;= xs:dateTime($today) and is_human = 1]"/>
