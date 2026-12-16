@@ -31,6 +31,7 @@
   <xsl:import href="dot.xsl"/>
   <xsl:import href="eva-summary.xsl"/>
   <xsl:variable name="fb" select="/fb"/>
+  <xsl:variable name="active" select="$fb/f[not(stale or tombstone)]"/>
   <xsl:function name="z:format-signed">
     <xsl:param name="value" as="xs:double"/>
     <xsl:param name="format" as="xs:string"/>
@@ -259,7 +260,7 @@
               <xsl:with-param name="title" select="'Earned Value Analysis (EVA)'"/>
               <xsl:with-param name="colors" select="'n_spi:darkred,n_cpi:darkblue'"/>
               <xsl:with-param name="before">
-                <xsl:apply-templates select="z:latest(/fb/f[what='earned-value'])"/>
+                <xsl:apply-templates select="z:latest($active[what='earned-value'])"/>
               </xsl:with-param>
             </xsl:call-template>
             <xsl:apply-templates select="/" mode="dot"/>

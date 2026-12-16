@@ -9,6 +9,18 @@ require 'time'
 require_relative '../test__helper'
 
 class TestNormalizeMetrics < Minitest::Test
+  def test_uses_the_first_live_measurement_as_the_baseline
+    values = [2, 4, 10, 15]
+    %w[quality-of-service quantity-of-deliverables].each do |what|
+      fb = Factbase.new
+      rows = measurements(fb, values, what)
+      rows[0].stale = 'yes'
+      rows[1].tombstone = Time.utc(2024, 7, 3)
+      load_it('normalize-metrics', fb)
+      assert_equal([nil, nil, [0.0], [0.5]], rows.map { |fact| fact['n_composite'] }, fb.to_json)
+    end
+  end
+
   def test_recomputes_when_an_earlier_sample_arrives
     fb = Factbase.new
     later = fb.insert
@@ -25,6 +37,45 @@ class TestNormalizeMetrics < Minitest::Test
     load_it('normalize-metrics', fb)
     f = fb.query('(eq average_issue_lifetime 200)').each.to_a.first
     assert_in_delta(1.0, f['n_average_issue_lifetime'].first, 0.0001, fb.to_json)
+  end
+
+  def test_recalculates_imported_rows_after_the_baseline_is_retired
+    fb = Factbase.new
+    rows = measurements(fb, [2, 10, 15])
+    load_it('normalize-metrics', fb)
+    assert_equal([[0.0], [4.0], [6.5]], rows.map { |row| row['n_composite'] })
+    rows.first.stale = 'yes'
+    load_it('normalize-metrics', fb)
+    current = fb.query('(always)').each.sort_by(&:when)
+    assert_equal([[0.0], [0.0], [0.5]], current.map { |row| row['n_composite'] })
+    assert_nil(current.first['_id'])
+  end
+
+  def test_withdraws_an_overflowing_ratio
+    fb = Factbase.new
+    rows = measurements(fb, [1e308, 1e-308, 1e308])
+    load_it('normalize-metrics', fb)
+    assert_equal([0.0], rows.last['n_composite'])
+    rows.first.stale = 'yes'
+    load_it('normalize-metrics', fb)
+    current = fb.query('(always)').each.sort_by(&:when)
+    assert_nil(current.last['n_composite'])
+  end
+
+  def test_withdraws_cached_ratios_when_the_new_live_baseline_is_zero
+    fb = Factbase.new
+    rows = measurements(fb, [2, 0, 15])
+    rows.last.n_external = 0.8
+    load_it('normalize-metrics', fb)
+    assert_equal([[0.0], [-1.0], [6.5]], rows.map { |row| row['n_composite'] })
+    rows.first.stale = 'yes'
+    load_it('normalize-metrics', fb)
+    current = fb.query('(always)').each.sort_by(&:when)
+    assert_equal([[0.0], nil, nil], current.map { |row| row['n_composite'] })
+    assert_equal([0.8], current.last['n_external'])
+    before = fb.export
+    load_it('normalize-metrics', fb)
+    assert_equal(before, fb.export)
   end
 
   def test_removes_normalized_samples_when_averages_arrive
@@ -54,6 +105,48 @@ class TestNormalizeMetrics < Minitest::Test
       facts = fb.query('(always)').each.sort_by(&:_id)
       facts.each { |f| assert_nil(f['n_some_issue_lifetime'], fb.to_json) }
     end
+  end
+
+  def test_recomputes_imported_measurements_without_identifiers_after_a_backfill
+    fb = Factbase.new
+    note = fb.insert
+    note._id = 42
+    note.what = 'note'
+    [15, 20].each_with_index do |value, index|
+      row = fb.insert
+      row.what = 'quality-of-service'
+      row.when = Time.utc(2024, 7, index + 2)
+      row.composite = value
+    end
+    load_it('normalize-metrics', fb)
+    first = fb.insert
+    first.what = 'quality-of-service'
+    first.when = Time.utc(2024, 7, 1)
+    first.composite = 10
+    load_it('normalize-metrics', fb)
+    rows = fb.query('(eq what "quality-of-service")').each.sort_by(&:when)
+    assert_equal([[0.0], [0.5], [1.0]], rows.map { |row| row['n_composite'] })
+    assert_equal([nil, [43], [44]], rows.map { |row| row['_id'] })
+    assert_equal('note', fb.query('(eq _id 42)').each.first.what)
+    before = fb.export
+    load_it('normalize-metrics', fb)
+    assert_equal(before, fb.export)
+  end
+
+  def test_discards_an_imported_sample_index_without_an_identifier_when_an_average_arrives
+    fb = Factbase.new
+    row = fb.insert
+    row.what = 'quality-of-service'
+    row.when = Time.utc(2024, 7, 1)
+    row.some_issue_lifetime = 15
+    row.n_some_issue_lifetime = 0.0
+    row.average_issue_lifetime = 15
+    load_it('normalize-metrics', fb)
+    stored = fb.query('(always)').each.to_a
+    assert_equal(1, stored.size)
+    assert_nil(stored.first['n_some_issue_lifetime'])
+    assert_equal([0.0], stored.first['n_average_issue_lifetime'])
+    assert_equal([15], stored.first['some_issue_lifetime'])
   end
 
   def test_keeps_zero_for_equal_values_beyond_float_range
@@ -167,5 +260,17 @@ class TestNormalizeMetrics < Minitest::Test
     assert_in_delta(0.0, second['n_average_issue_lifetime'].first, 0.0001, fb.to_json)
     assert_in_delta(1.0, third['n_some_review_time'].first, 0.0001, fb.to_json)
     assert_nil(third['n_average_issue_lifetime'], fb.to_json)
+  end
+
+  private
+
+  def measurements(fb, values, what = 'quality-of-service')
+    values.map.with_index do |value, day|
+      row = fb.insert
+      row.what = what
+      row.when = Time.utc(2024, 7, day + 1)
+      row.composite = value
+      row
+    end
   end
 end
