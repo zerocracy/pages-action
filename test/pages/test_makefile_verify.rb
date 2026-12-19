@@ -89,6 +89,38 @@ class TestMakefileVerify < Minitest::Test
     end
   end
 
+  def test_rejects_json_and_yaml_describing_different_facts
+    fixture do |dir|
+      stdout, stderr, status = run_make(dir, %w[verify], 'PROBE_YAML' => '- what: award')
+      refute_predicate(status, :success?, "#{stdout}\n#{stderr}")
+      assert_includes(stderr, 'different facts')
+      refute_path_exists(File.join(dir, 'verified'))
+    end
+  end
+
+  def test_rejects_invalid_or_empty_snapshots
+    [
+      { 'PROBE_JSON' => '[{' }, { 'PROBE_YAML' => '- [' },
+      { 'PROBE_JSON' => '[]', 'PROBE_YAML' => '[]' },
+      { 'PROBE_JSON' => '[42]', 'PROBE_YAML' => '- 42' }
+    ].each do |env|
+      fixture do |dir|
+        stdout, stderr, status = run_make(dir, %w[verify], env)
+        refute_predicate(status, :success?, "#{stdout}\n#{stderr}")
+        refute_path_exists(File.join(dir, 'verified'))
+      end
+    end
+  end
+
+  def test_compares_yaml_times_with_their_json_representation
+    fixture do |dir|
+      env = { 'PROBE_JSON' => '[{"when":"2024-07-01 00:00:00 UTC"}]', 'PROBE_YAML' => '- when: 2024-07-01 00:00:00 Z' }
+      stdout, stderr, status = run_make(dir, %w[verify], env)
+      assert_predicate(status, :success?, "#{stdout}\n#{stderr}")
+      assert_path_exists(File.join(dir, 'verified'))
+    end
+  end
+
   private
 
   def run_make(dir, targets, env = {})
@@ -126,10 +158,16 @@ class TestMakefileVerify < Minitest::Test
           test "${PROBE_FAIL:-no}" != yes
           sleep 0.1
           mkdir -p target/fb/pages
+          json='[{"what":"work"}]'
+          yaml='- what: work'
           for suffix in -vitals.html -badge.svg .html .xml .json .yaml; do
             test "$suffix" != "${PROBE_SKIP:-}" || continue
             if [ "$suffix" = "${PROBE_EMPTY:-}" ]; then
               : > "target/fb/pages/simple${suffix}"
+            elif [ "$suffix" = .json ]; then
+              echo "${PROBE_JSON:-$json}" > target/fb/pages/simple.json
+            elif [ "$suffix" = .yaml ]; then
+              echo "${PROBE_YAML:-$yaml}" > target/fb/pages/simple.yaml
             else
               echo generated > "target/fb/pages/simple${suffix}"
             fi
