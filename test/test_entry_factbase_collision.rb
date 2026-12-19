@@ -78,6 +78,7 @@ class TestEntryFactbaseCollision < Minitest::Test
 
   def with_entry
     Dir.mktmpdir do |dir|
+      FileUtils.ln_s(File.expand_path('../makes', __dir__), File.join(dir, 'makes'))
       %w[bin target/css target/js].each { |path| FileUtils.mkdir_p(File.join(dir, path)) }
       %w[target/css/main.css target/js/main.js].each { |path| File.write(File.join(dir, path), '') }
       {
