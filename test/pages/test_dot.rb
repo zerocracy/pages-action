@@ -28,6 +28,22 @@ class TestDot < Minitest::Test
     assert_equal(['', '', '6', '7'], cells(dot_table, 'total_repos'), 'the measure of 2024-09-18 moved')
   end
 
+  def test_keeps_sparse_weeks_aligned_across_the_new_year_in_the_report_zone
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='dot'/></r>",
+      <<~XML,
+        <fb>
+          <f><what>dimensions-of-terrain</what><when>2025-01-05T22:00:00Z</when><total_repos>7</total_repos></f>
+          <f><what>dimensions-of-terrain</what><when>2024-12-22T22:00:00Z</when><total_repos>4</total_repos></f>
+          <f><what>dimensions-of-terrain</what><when>2024-12-22T21:59:59Z</when><total_repos>2</total_repos></f>
+          <f><what>dimensions-of-terrain</what><when>2024-12-17T09:00:00Z</when><total_repos>1</total_repos></f>
+        </fb>
+      XML
+      'today' => '2025-01-09T00:00:00+02:00'
+    )
+    assert_equal(['2', '4', '', '7'], cells(xml, 'total_repos'))
+  end
+
   private
 
   def dot_table
