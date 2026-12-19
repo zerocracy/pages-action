@@ -150,6 +150,31 @@ class TestQoSection < Minitest::Test
     assert_match(/label:'Average Pull Lifetime',[^}]*data:\[0\.3,null\]/, script, xml)
   end
 
+  def test_groups_sparse_metrics_in_time_order_even_when_the_last_record_has_no_values
+    xml = xslt(
+      <<~XSL,
+        <r><xsl:call-template name="qo-section">
+          <xsl:with-param name="what" select="'quality-of-service'"/>
+          <xsl:with-param name="title" select="'QoS'"/>
+        </xsl:call-template></r>
+      XSL
+      <<~XML,
+        <fb>
+          <f><what>quality-of-service</what><when>2024-07-05T12:00:00Z</when></f>
+          <f><what>quality-of-service</what><when>2024-07-04T12:00:00Z</when>
+            <n_composite>0</n_composite><n_latency>NaN</n_latency></f>
+          <f><what>quality-of-service</what><when>2024-07-01T12:00:00Z</when>
+            <n_composite>5</n_composite><n_latency><v>2</v><v>9</v></n_latency></f>
+        </fb>
+      XML
+      'today' => '2024-07-06T00:00:00Z'
+    )
+    script = xml.at_xpath('//script').text
+    assert_includes(script, "labels:['7/5']")
+    assert_match(/label:'Composite',[^}]*data:\[0\]/, script)
+    assert_match(/label:'Latency',[^}]*data:\[2\]/, script)
+  end
+
   def test_snake_case_to_title
     xml = xslt(
       '<r><xsl:value-of select="z:snake-case-to-title(\'average_issue_lifetime\')"/></r>',
