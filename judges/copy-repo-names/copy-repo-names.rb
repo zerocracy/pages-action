@@ -24,7 +24,7 @@ repos =
   end
 
 repos.each do |id, json|
-  Fbe.fb.query(
+  details = Fbe.fb.query(
     Factbase::Term.new(
       :and,
       [
@@ -32,7 +32,17 @@ repos.each do |id, json|
         Factbase::Term.new(:eq, [:repository, id])
       ]
     )
-  ).delete!
+  )
+  counts = details.each.filter_map { |f| f['_id']&.first }.tally
+  shared =
+    counts.any? do |uid, count|
+      Fbe.fb.query(Factbase::Term.new(:eq, [:_id, uid])).each.take(count + 1).size > count
+    end
+  if shared
+    $loog.warn('Skipping refresh because a repository details ID is shared with other facts')
+    next
+  end
+  details.delete!
   next if json[:private] || json[:full_name].nil? || json[:full_name].empty?
   d = Fbe.fb.insert
   d.what = 'repo-details'
