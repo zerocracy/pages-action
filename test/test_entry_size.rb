@@ -70,6 +70,46 @@ class TestEntrySize < Minitest::Test
     end
   end
 
+  def test_reports_its_own_figures_when_another_run_publishes_to_the_same_path
+    with_workspace do |source, dir, input|
+      File.write(File.join(dir, 'bin/ruby'), <<~SH)
+        #!/usr/bin/env bash
+        set -eu
+        "$ACTUAL_RUBY" "$@"
+        if [[ "$1" == */makes/publish.rb ]]; then
+          mkdir second
+          cp "$3"/* second/
+          echo '<meta name="description" content="Later report">' > "second/$4-vitals.html"
+          "$ACTUAL_RUBY" "$1" second "$3" "$4"
+        fi
+      SH
+      FileUtils.chmod(0o755, File.join(dir, 'bin/ruby'))
+      File.write(File.join(dir, 'bin/bundle'), <<~SH)
+        #!/usr/bin/env bash
+        if [ "$1" = exec ]; then
+          export BUNDLE_GEMFILE="$ACTUAL_GEMFILE"
+          shift
+          exec "$@"
+        fi
+        echo '  * fbe (0.0.50)'
+      SH
+      summary = File.join(dir, 'summary.md')
+      File.write(summary, "Earlier steps\n")
+      env = {
+        'ACTUAL_RUBY' => RbConfig.ruby, 'ACTUAL_GEMFILE' => File.join(source, 'Gemfile'),
+        'GITHUB_STEP_SUMMARY' => summary
+      }
+      out, err, status = run_entry(source, dir, input, env)
+      assert_predicate(status, :success?, "#{out}\n#{err}")
+      assert_includes(File.read(File.join(dir, 'output/input facts-vitals.html')), 'Later report')
+      text = File.read(summary)
+      assert_includes(text, "Earlier steps\n")
+      assert_includes(text, '0 total points earned')
+      refute_includes(text, 'Later report')
+      refute_path_exists(File.join(dir, 'output/.summary'))
+    end
+  end
+
   private
 
   def with_workspace

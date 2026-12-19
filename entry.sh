@@ -476,10 +476,14 @@ echo "SVG badge generated at: ${svg}"
 
 rm "${staging}/${name}.rich.xml"
 
+summary="${staging}/.summary"
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    BUNDLE_GEMFILE="${SELF}/Gemfile" bundle exec ruby "${SELF}/makes/write-summary.rb" "${html}" "${summary}"
+fi
+
 echo "Publishing generated files to: ${INPUT_OUTPUT}"
 ruby "${SELF}/makes/publish.rb" "${staging}" "${INPUT_OUTPUT}" "${name}"
 
-if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-    BUNDLE_GEMFILE="${SELF}/Gemfile" bundle exec ruby "${SELF}/makes/write-summary.rb" \
-        "${INPUT_OUTPUT}/${name}-vitals.html" "${GITHUB_STEP_SUMMARY}"
+if [ -f "${summary}" ]; then
+    cat "${summary}" >> "${GITHUB_STEP_SUMMARY}"
 fi
