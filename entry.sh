@@ -57,7 +57,28 @@ else
 fi
 echo "The 'judges' gem will be started as: '${JUDGES}'"
 
-"${judges_command[@]}" --version
+# Each run of "judges" goes to the background and the script waits for it,
+# because Bash runs no trap until a foreground child exits. So a TERM or an
+# INT from a cancelled job reaches "judges" at once, and the script waits for
+# it to stop before cleaning up and exiting with the status of that signal.
+child=''
+run_judges() {
+    "${judges_command[@]}" "$@" &
+    child=$!
+    wait "${child}"
+    child=''
+}
+stop() {
+    if [ -n "${child}" ]; then
+        kill -TERM "${child}" 2>/dev/null || true
+        wait "${child}" || true
+    fi
+    exit "$1"
+}
+trap 'stop 143' TERM
+trap 'stop 130' INT
+
+run_judges --version
 
 if [ -z "${GITHUB_WORKSPACE}" ]; then
     echo 'Probably you are running this script not from GitHub Actions.'
@@ -144,26 +165,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Each run of "judges" goes to the background and the script waits for it,
-# because Bash runs no trap until a foreground child exits. So a TERM or an
-# INT from a cancelled job reaches "judges" at once, and the script waits for
-# it to stop before cleaning up and exiting with the status of that signal.
-child=''
-run_judges() {
-    "${judges_command[@]}" "$@" &
-    child=$!
-    wait "${child}"
-    child=''
-}
-stop() {
-    if [ -n "${child}" ]; then
-        kill -TERM "${child}" 2>/dev/null || true
-        wait "${child}" || true
-    fi
-    exit "$1"
-}
-trap 'stop 143' TERM
-trap 'stop 130' INT
 echo "The staging directory is: ${staging}"
 
 name=$(basename "${INPUT_FACTBASE}")
