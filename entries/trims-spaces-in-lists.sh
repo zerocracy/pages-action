@@ -24,9 +24,9 @@ env "GITHUB_WORKSPACE=$(pwd)" \
   'INPUT_FACTBASE=test.fb' \
   'INPUT_OUTPUT=output' \
   'INPUT_VERBOSE=false' \
-  $'INPUT_COLUMNS= when,\n what ,repository ' \
-  'INPUT_HIGHLIGHTED=what ,  who' \
-  'INPUT_HIDDEN=_id, _time,  _version' \
+  $'INPUT_COLUMNS=, when,\n what ,  ,repository,when, ' \
+  'INPUT_HIGHLIGHTED=what ,  who, ,what' \
+  'INPUT_HIDDEN=_id, _time, , _version, _time' \
   "${SELF}/entry.sh" "${SELF}" > log.txt 2>&1 || true
 cat log.txt print.args
 

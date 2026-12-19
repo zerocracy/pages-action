@@ -250,7 +250,15 @@ fi
 # The "judges" splits these lists on commas and keeps the spaces around each
 # name, so "when, what" would mean the columns "when" and " what".
 trimmed() {
-    sed -E 's/[[:space:]]*,[[:space:]]*/,/g; s/^[[:space:]]+//; s/[[:space:]]+$//' <<< "${1//$'\n'/ }"
+    awk -F, '{
+        for (i = 1; i <= NF; i++) {
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", $i)
+            if ($i != "" && !seen[$i]++) {
+                printf "%s%s", separator, $i
+                separator = ","
+            }
+        }
+    }' <<< "${1//$'\n'/ }"
 }
 INPUT_COLUMNS=$(trimmed "${INPUT_COLUMNS}")
 INPUT_HIGHLIGHTED=$(trimmed "${INPUT_HIGHLIGHTED}")
