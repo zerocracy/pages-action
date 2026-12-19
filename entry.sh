@@ -284,6 +284,11 @@ while IFS= read -r o; do
         x="${x#"${x%%[![:space:]]*}"}"
         v="${k}=${x}"
     fi
+    # Judges folds option names to uppercase after collecting duplicate keys.
+    # Pass just one cutoff, shared by the judges and both stylesheets.
+    if [[ "${v,,}" == "today="* ]]; then
+        continue
+    fi
     if [[ "${v,,}" == "github_token="* ]]; then
         if [ "${v,,}" = "github_token=" ]; then
             echo "The 'github_token' option is empty, ignoring it"
