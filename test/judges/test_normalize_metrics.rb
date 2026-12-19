@@ -9,6 +9,67 @@ require 'time'
 require_relative '../test__helper'
 
 class TestNormalizeMetrics < Minitest::Test
+  def test_drops_a_cached_average_when_falling_back_to_raw_samples
+    fb = Factbase.new
+    f = fb.insert
+    f._id = 1
+    f.what = 'quality-of-service'
+    f.when = Time.utc(2024, 6, 1)
+    f.average_issue_lifetime = 15
+    f.some_issue_lifetime = 10
+    load_it('normalize-metrics', fb)
+    assert_equal([0.0], f['n_average_issue_lifetime'])
+    Fbe.overwrite(f, 'average_issue_lifetime', 'unknown')
+    load_it('normalize-metrics', fb)
+    row = fb.query('(eq _id 1)').each.first
+    assert_nil(row['n_average_issue_lifetime'])
+    assert_equal([0.0], row['n_some_issue_lifetime'])
+    assert_equal(['unknown'], row['average_issue_lifetime'])
+    counted = Factbase::Tallied.new(fb)
+    load_it('normalize-metrics', counted)
+    assert_predicate(counted.churn, :zero?)
+  end
+
+  def test_removes_obsolete_values_from_imported_metrics_without_losing_other_series
+    fb = Factbase.new
+    f = fb.insert
+    f.what = 'quantity-of-deliverables'
+    f.when = Time.utc(2024, 6, 1)
+    f.total_issues = 'unknown'
+    f.n_total_issues = 1.0
+    f.some_review_time = 10
+    f.some_review_time = 'unavailable'
+    f.n_some_review_time = 0.5
+    f.n_other = 3
+    load_it('normalize-metrics', fb)
+    row = fb.query('(always)').each.first
+    assert_nil(row['n_total_issues'])
+    assert_nil(row['n_some_review_time'])
+    assert_equal([3], row['n_other'])
+    assert_equal([10, 'unavailable'], row['some_review_time'])
+  end
+
+  def test_does_not_replace_a_ratio_on_a_shared_fact_id
+    with_shared_id do |f|
+      f.average_issue_lifetime = 'unknown'
+      f.n_average_issue_lifetime = 0.5
+    end
+  end
+
+  def test_does_not_delete_an_obsolete_sample_on_a_shared_fact_id
+    with_shared_id do |f|
+      f.average_issue_lifetime = 10
+      f.n_some_issue_lifetime = 0.5
+    end
+  end
+
+  def test_does_not_recompute_an_existing_ratio_on_a_shared_fact_id
+    with_shared_id do |f|
+      f.average_issue_lifetime = 10
+      f.n_average_issue_lifetime = 0.5
+    end
+  end
+
   def test_recomputes_when_an_earlier_sample_arrives
     fb = Factbase.new
     later = fb.insert
@@ -167,5 +228,25 @@ class TestNormalizeMetrics < Minitest::Test
     assert_in_delta(0.0, second['n_average_issue_lifetime'].first, 0.0001, fb.to_json)
     assert_in_delta(1.0, third['n_some_review_time'].first, 0.0001, fb.to_json)
     assert_nil(third['n_average_issue_lifetime'], fb.to_json)
+  end
+
+  private
+
+  def with_shared_id
+    fb = Factbase.new
+    note = fb.insert
+    note._id = 7
+    note.what = 'note'
+    note.text = 'Keep this record'
+    f = fb.insert
+    f._id = 7
+    f.what = 'quality-of-service'
+    f.when = Time.utc(2024, 6, 1)
+    yield(f)
+    before = fb.export
+    loog = Loog::Buffer.new
+    load_it('normalize-metrics', fb, {}, loog)
+    assert_equal(before, fb.export)
+    assert_includes(loog.to_s, 'shared')
   end
 end
