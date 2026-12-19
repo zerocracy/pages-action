@@ -158,12 +158,12 @@ class TestAwards < Minitest::Test
         <f>
           <what>reconciliation</what><who>42</who><who_name>shared-login</who_name>
           <when>2024-05-31T00:00:00Z</when><since>2024-05-01T00:00:00Z</since>
-          <awarded>0</awarded><payout>0</payout><balance>10</balance>
+          <awarded>0</awarded><payout>11</payout><balance>10</balance>
         </f>
         <f>
           <what>reconciliation</what><who_name>shared-login</who_name>
           <when>2024-05-31T00:00:00Z</when><since>2024-05-01T00:00:00Z</since>
-          <awarded>0</awarded><payout>0</payout><balance>20</balance>
+          <awarded>0</awarded><payout>22</payout><balance>20</balance>
         </f>
         <f>
           <is_human>1</is_human><who>42</who><who_name>shared-login</who_name>
@@ -184,6 +184,12 @@ class TestAwards < Minitest::Test
       rows.map { |row| row.xpath('./td[position() >= last() - 1]').map { |cell| cell.text.to_i } }.sort,
       xml
     )
+    rows.each do |row|
+      details = toggled_rows(xml, row.at_xpath('./td[2]/a[@onclick]'))
+      payouts = details.find { |tr| tr.at_xpath('./td[2]').text.strip == 'Payouts:' }
+      expected = row.at_xpath('./td[1]')['title'] == '42' ? '11' : '22'
+      assert_equal([expected], payouts.xpath('./td/span[@title]').map(&:text), xml)
+    end
   end
 
   def test_fn_payables
