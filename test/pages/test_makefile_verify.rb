@@ -101,6 +101,7 @@ class TestMakefileVerify < Minitest::Test
   def test_rejects_invalid_or_empty_snapshots
     [
       { 'PROBE_JSON' => '[{' }, { 'PROBE_YAML' => '- [' },
+      { 'PROBE_YAML' => "- what: work\n---\n- what: extra" },
       { 'PROBE_JSON' => '[]', 'PROBE_YAML' => '[]' },
       { 'PROBE_JSON' => '[42]', 'PROBE_YAML' => '- 42' }
     ].each do |env|

@@ -7,7 +7,9 @@ require 'json'
 require 'yaml'
 
 json = JSON.parse(File.read('target/fb/pages/simple.json'))
-yaml = YAML.safe_load_file('target/fb/pages/simple.yaml', permitted_classes: [Time])
+snapshot = File.read('target/fb/pages/simple.yaml')
+abort('Expected a single YAML document in simple.yaml') unless YAML.parse_stream(snapshot).children.one?
+yaml = YAML.safe_load(snapshot, permitted_classes: [Time])
 unless json.is_a?(Array) && !json.empty? && json.all?(Hash)
   abort('Expected a nonempty array of facts in simple.json')
 end
