@@ -122,7 +122,10 @@ class TestAddBylawsHtml < Minitest::Test
       'javascript:alert(1)',
       'JAVASCRIPT:alert(1)',
       'data:text/html,<script>alert(1)</script>',
-      'vbscript:msgbox(1)'
+      'vbscript:msgbox(1)',
+      'ftp://example.com/rules',
+      'mailto:user@example.com',
+      'file:///etc/passwd'
     ].each do |url|
       rendered = render_explain("See [the rules](#{url}) here")
       refute_includes(rendered, '<a ', "Unsafe URL scheme must not render as a link: #{url}\n#{rendered}")
@@ -135,11 +138,32 @@ class TestAddBylawsHtml < Minitest::Test
     {
       'https://example.com/rules' => '<a href="https://example.com/rules">rules</a>',
       'http://example.com/rules' => '<a href="http://example.com/rules">rules</a>',
-      '/docs/rules' => '<a href="/docs/rules">rules</a>'
+      '/docs/rules' => '<a href="/docs/rules">rules</a>',
+      'docs/rules' => '<a href="docs/rules">rules</a>',
+      './rules' => '<a href="./rules">rules</a>',
+      '../rules' => '<a href="../rules">rules</a>',
+      '#rules' => '<a href="#rules">rules</a>'
     }.each do |url, expected|
       rendered = render_explain("See [rules](#{url}) here")
       assert_includes(rendered, expected, "Safe URL must render as a link: #{url}\n#{rendered}")
     end
+  end
+
+  def test_refuses_unsafe_autolinks_in_bylaws
+    [
+      '<javascript:alert(1)>',
+      '<ftp://example.com/rules>',
+      '<mailto:user@example.com>',
+      '<user@example.com>'
+    ].each do |link|
+      rendered = render_explain("See #{link} here")
+      refute_match(/href=/i, rendered, "Unsafe autolink must not render as a link: #{link}\n#{rendered}")
+    end
+  end
+
+  def test_keeps_http_autolinks_in_bylaws
+    rendered = render_explain('See <https://example.com/rules> here')
+    assert_includes(rendered, '<a href="https://example.com/rules">https://example.com/rules</a>', rendered)
   end
 
   private
