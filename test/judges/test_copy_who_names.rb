@@ -7,6 +7,39 @@ require 'factbase'
 require_relative '../test__helper'
 
 class TestCopyWhoNames < Minitest::Test
+  def test_compares_text_login_dates_in_utc_when_the_zone_is_absent
+    fb = Factbase.new
+    { 'later' => '2024-06-02T00:00:00', 'early' => '2024-06-02T01:00:00+02:00' }.each do |name, time|
+      identity = fb.insert
+      identity.what = 'who-has-name'
+      identity.who = 17
+      identity.name = name
+      identity.when = time
+      identity.when = 'unknown'
+    end
+    payment = fb.insert
+    payment.what = 'reconciliation'
+    payment.who = 17
+    load_it('copy-who-names', fb)
+    assert_equal('later', payment.who_name)
+  end
+
+  def test_uses_the_latest_identity_when_imported_times_include_offsets
+    fb = Factbase.new
+    { 'earlier' => Time.utc(2024, 6, 2), 'latest' => '2024-06-01T23:00:00-02:00' }.each do |name, time|
+      identity = fb.insert
+      identity.what = 'who-has-name'
+      identity.who = 17
+      identity.name = name
+      identity.when = time
+    end
+    payment = fb.insert
+    payment.what = 'reconciliation'
+    payment.who = 17
+    load_it('copy-who-names', fb)
+    assert_equal('latest', payment.who_name)
+  end
+
   def test_uses_the_first_nonblank_value_of_an_identity_name
     fb = Factbase.new
     identity = fb.insert
