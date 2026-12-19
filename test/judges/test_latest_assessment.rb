@@ -8,6 +8,63 @@ require 'time'
 require_relative '../test__helper'
 
 class TestLatestAssessment < Minitest::Test
+  def test_keeps_the_previous_summary_if_an_imported_date_cannot_be_read
+    fb = Factbase.new
+    source = fb.insert
+    source.what = 'assessment'
+    source.when = 'unknown'
+    source.text = 'No timestamp'
+    prior = fb.insert
+    prior.what = 'latest-assessment'
+    prior.text = 'Earlier report'
+    before = fb.export
+    assert_raises(ArgumentError) { load_it('latest-assessment', fb, 'today' => '2024-06-02T00:00:00Z') }
+    assert_equal(before, fb.export)
+  end
+
+  def test_preserves_an_imported_assessment_sharing_its_summary_id
+    fb = Factbase.new
+    source = fb.insert
+    source._id = 1
+    source.what = 'assessment'
+    source.when = '2024-06-02T02:00:00+02:00'
+    source.text = 'Midnight report'
+    stale = fb.insert
+    stale._id = 1
+    stale.what = 'latest-assessment'
+    stale.text = 'Earlier report'
+    before = fb.export
+    load_it('latest-assessment', fb, 'today' => '2024-06-02T00:00:00Z')
+    assert_equal(before, fb.export)
+  end
+
+  def test_compares_imported_assessment_times_to_the_same_cutoff
+    fb = Factbase.new
+    earlier = fb.insert
+    earlier.what = 'assessment'
+    earlier.when = Time.utc(2024, 6, 1, 23)
+    earlier.text = 'First report'
+    source = fb.insert
+    source.what = 'assessment'
+    source.when = '2024-06-02T02:00:00+02:00'
+    source.when = Time.utc(2024, 7, 1)
+    source.text = 'Midnight report'
+    later = fb.insert
+    later.what = 'assessment'
+    later.when = '2024-06-02T00:00:01'
+    later.text = 'Next report'
+    load_it('latest-assessment', fb, 'today' => '2024-06-02T00:00:00Z')
+    summary = fb.query('(eq what "latest-assessment")').each.first
+    assert_equal('Midnight report', summary.text)
+    assert_equal(Time.utc(2024, 6, 2), summary.when)
+    assert_equal(2, summary.total)
+    source = fb.query('(eq text "Midnight report")').each.find { |f| f.what == 'assessment' }
+    assert_equal(['2024-06-02T02:00:00+02:00', Time.utc(2024, 7, 1)], source['when'])
+    before = fb.export
+    load_it('latest-assessment', fb, 'today' => '2024-06-02T00:00:00Z')
+    assert_equal(before, fb.export)
+  end
+
   def test_keeps_the_recorded_origin_of_an_unchanged_assessment_summary
     fb = Factbase.new
     a = fb.insert
