@@ -113,6 +113,18 @@ class TestMakefileVerify < Minitest::Test
     end
   end
 
+  def test_resolves_timestamps_shared_by_two_facts
+    fixture do |dir|
+      env = {
+        'PROBE_JSON' => '[{"when":"2024-07-01 00:00:00 UTC"},{"when":"2024-07-01 00:00:00 UTC"}]',
+        'PROBE_YAML' => "- when: &stamp 2024-07-01 00:00:00 Z\n- when: *stamp"
+      }
+      stdout, stderr, status = run_make(dir, %w[verify], env)
+      assert_predicate(status, :success?, "#{stdout}\n#{stderr}")
+      assert_path_exists(File.join(dir, 'verified'))
+    end
+  end
+
   def test_compares_yaml_times_with_their_json_representation
     fixture do |dir|
       env = { 'PROBE_JSON' => '[{"when":"2024-07-01 00:00:00 UTC"}]', 'PROBE_YAML' => '- when: 2024-07-01 00:00:00 Z' }
