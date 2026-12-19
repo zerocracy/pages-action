@@ -67,11 +67,12 @@ class Minitest::Test
   end
 
   def xsl_document(template, import = File.join(__dir__, '../xsl/vitals.xsl'))
+    path = import.gsub(/[ %?#]/) { |char| format('%%%02X', char.ord) }
     "
         <xsl:stylesheet xmlns:xsl='http://www.w3.org/1999/XSL/Transform'
           xmlns:xs='http://www.w3.org/2001/XMLSchema' xmlns:z='https://www.zerocracy.com'
           version='2.0' exclude-result-prefixes='xs z'>
-          <xsl:import href='#{CGI.escapeHTML(import)}'/>
+          <xsl:import href='#{CGI.escapeHTML(path)}'/>
           <xsl:template match='/'>#{template}</xsl:template>
         </xsl:stylesheet>
         "
