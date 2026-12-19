@@ -38,6 +38,8 @@ if env \
     INPUT_FACTBASE=test.fb \
     INPUT_OUTPUT=output \
     INPUT_VERBOSE=false \
+    INPUT_TODAY=2026-01-01T00:00:00Z \
+    INPUT_OPTIONS=$'today=2026-01-20T00:00:00Z\nTODAY = 2026-11-01T00:00:00Z\ntoday_note=historical' \
     LATEST_VERSION=0.0.0 \
     JUDGES="${judges}" \
     JUDGES_UPDATE_ARGS="${tmp}/update.args" \
@@ -65,3 +67,10 @@ for option in --no-log --summary=off --shuffle=; do
         exit 1
     fi
 done
+
+if [ "$(grep -i '^--option=today=' "${args}")" != '--option=today=2026-01-01T00:00:00Z' ]; then
+    echo 'ERROR: judges update needs the same cutoff as the renderer'
+    cat "${args}"
+    exit 1
+fi
+grep -Fxq -- '--option=today_note=historical' "${args}"
