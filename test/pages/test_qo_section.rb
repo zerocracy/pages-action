@@ -7,6 +7,28 @@ require 'English'
 require_relative '../test__helper'
 
 class TestQoSection < Minitest::Test
+  def test_exposes_weekly_chart_measurements_in_an_html_table
+    facts = [
+      ['2024-07-05', '<n_cpi>1.2</n_cpi><n_build_mttr>NaN</n_build_mttr>'],
+      ['2024-07-01', '<n_cpi>0.9</n_cpi><n_spi>0</n_spi>'],
+      ['2024-07-08', '<n_build_mttr><v>0.5</v><v>1</v></n_build_mttr>']
+    ].map { |day, fields| "<f><when>#{day}T00:00:00Z</when><what>earned-value</what>#{fields}</f>" }.join
+    xml = xslt(
+      "<r><xsl:call-template name='qo-section'>" \
+      "<xsl:with-param name='what' select=\"'earned-value'\"/>" \
+      "<xsl:with-param name='title' select=\"'Earned Value'\"/></xsl:call-template></r>",
+      "<fb>#{facts}</fb>", 'today' => '2024-07-09T00:00:00Z'
+    )
+    panel = xml.at_xpath('//details[@id="earned-value-data"][table]')
+    refute_nil(panel, xml)
+    assert_equal('earned-value-data', panel['id'])
+    assert_equal('View chart data', panel.at_xpath('summary').text)
+    assert_equal('Earned Value', panel.at_xpath('table/caption').text)
+    assert_equal(%w[Week Metric Value], panel.xpath('.//th[@scope="col"]').map(&:text))
+    cells = panel.xpath('.//tbody/tr').map { |row| row.xpath('td').map(&:text) }
+    assert_equal([%w[2024-W27 CPI 1.2], %w[2024-W27 SPI 0], ['2024-W28', 'Build Mttr', '0.5']], cells)
+  end
+
   def test_exposes_the_selected_chart_series_by_plotted_week
     xml = xslt(
       <<~XSL,
