@@ -408,8 +408,8 @@ class TestVitals < Minitest::Test
   end
 
   def test_counts_awards_without_an_id_by_login_in_the_page_descriptions
-    facts = ['', '', '<who>42</who>'].map do |id|
-      "<f>#{id}<who_name>shared-login</who_name><is_human>1</is_human>" \
+    facts = [['', 'Shared-Login'], ['', 'shared-login'], ['<who>42</who>', 'shared-login']].map do |id, login|
+      "<f>#{id}<who_name>#{login}</who_name><is_human>1</is_human>" \
         '<when>2024-09-01T00:00:00Z</when><award>5</award></f>'
     end.join
     xml = xslt(
