@@ -10,6 +10,28 @@ require 'webmock/minitest'
 require_relative '../test__helper'
 
 class TestVitals < Minitest::Test
+  def test_skips_retired_measurements_even_with_cached_indices
+    markers = ['', '<stale>yes</stale>', '<tombstone>2024-07-04T00:00:00Z</tombstone>']
+    facts =
+      markers.map.with_index do |marker, day|
+        stamp = "<when>2024-07-0#{day + 1}T00:00:00Z</when>#{marker}"
+        <<~XML
+          <f>#{stamp}<what>quality-of-service</what><n_composite>#{day}</n_composite></f>
+          <f>#{stamp}<what>dimensions-of-terrain</what><total_repos>#{day + 5}</total_repos></f>
+          <f>#{stamp}<what>earned-value</what><ev>#{day + 1}</ev><ac>1</ac><pv>1</pv><n_cpi>#{day + 1}</n_cpi></f>
+        XML
+      end
+    xml = xslt(
+      '<xsl:apply-imports/>', "<fb>#{facts.join}</fb>",
+      'today' => '2024-07-05T00:00:00Z', 'name' => 'test', 'logo' => 'x', 'url' => 'https://example.com',
+      'version' => '0.0.1', 'latest-version' => '0.0.1', 'fbe' => '0.0.50', 'adless' => 'false',
+      'css-links' => '', 'js-links' => '', 'css' => '', 'js' => ''
+    )
+    assert_equal(%w[0 1], xml.xpath('//script').text.scan(/data:\[(\d+)\]/).flatten)
+    assert_includes(xml.xpath('//p').text, 'AC: 1, EV: 1, PV: 1')
+    assert_equal('5', xml.at_xpath("//tr[td[1]='total_repos']/td[last()]").text.strip)
+  end
+
   def test_validate_html_via_w3c
     WebMock.enable_net_connect!
     skip('not online') unless online?

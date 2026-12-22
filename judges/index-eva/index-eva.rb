@@ -8,6 +8,8 @@ require 'fbe/fb'
 common =
   "
   (eq what 'earned-value')
+  (absent stale)
+  (absent tombstone)
   (exists when)
   (exists ev)
   "

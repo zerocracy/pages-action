@@ -29,7 +29,7 @@ def value(fact, name)
 end
 
 %w[quantity-of-deliverables quality-of-service].each do |qo|
-  facts = Fbe.fb.query("(and (eq what '#{qo}') (exists when))").each.to_a
+  facts = Fbe.fb.query("(and (eq what '#{qo}') (exists when) (absent stale) (absent tombstone))").each.to_a
   facts.sort_by! { |f| f['when'].min }
   start = {}
   facts.each do |f|
@@ -38,15 +38,22 @@ end
       next unless fits?(f, prop)
       current = value(f, prop)
       baseline = start[prop] ||= current
-      next if baseline.zero?
-      ratio = ((current - baseline) / baseline).to_f
-      next unless ratio.finite?
-      fresh["n_#{prop}"] = ratio
+      key = "n_#{prop}"
+      ratio = baseline.zero? ? nil : ((current - baseline) / baseline).to_f
+      if ratio&.finite?
+        fresh[key] = ratio
+      elsif !f[key].nil?
+        fresh[key] = []
+      end
     end
     obsolete =
       f.all_properties.select do |prop|
         prop.start_with?('n_some_') && !fresh.key?(prop) && !f["average_#{prop.delete_prefix('n_some_')}"].nil?
       end
+    if f['_id'].nil?
+      replace = !obsolete.empty? || fresh.any? { |key, ratio| !f[key].nil? && f[key] != Array(ratio) }
+      f._id = (Fbe.fb.query('(max _id)').one || 0) + 1 if replace
+    end
     unless obsolete.empty?
       Fbe.delete(f, *obsolete)
       f = Fbe.fb.query("(eq _id #{f._id})").each.first
