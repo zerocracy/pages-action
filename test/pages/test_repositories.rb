@@ -35,6 +35,25 @@ class TestRepositories < Minitest::Test
     assert_equal(expected, xml.xpath('//li').map { |item| item.text.strip })
   end
 
+  def test_links_github_and_legacy_repositories_and_keeps_other_providers_visible
+    facts = [
+      '<where>gitlab</where><repository_name>org/foreign</repository_name><description>Compiler</description>' \
+      '<stars>3</stars><language>Ruby</language><open_issues>1</open_issues>',
+      '<where>github</where><repository_name>org/github</repository_name>',
+      '<repository_name>org/legacy</repository_name>',
+      '<where><v>gitlab</v><v>github</v></where><repository_name>org/mixed</repository_name>',
+      '<where><v>github</v><v>github</v></where><repository_name>org/repeated</repository_name>'
+    ]
+    records = facts.map { |fact| "<f><what>repo-details</what>#{fact}</f>" }.join
+    xml = xslt("<r><xsl:apply-templates select='/' mode='repositories'/></r>", "<fb>#{records}</fb>")
+    assert_equal(
+      %w[https://github.com/org/github https://github.com/org/legacy https://github.com/org/repeated],
+      xml.xpath('//li/a/@href').map(&:text)
+    )
+    text = xml.xpath('//li[not(a)]').map { |li| li.text.strip }
+    assert_equal(['org/foreign Compiler [ 3 stars · Ruby · 1 open issue ]', 'org/mixed'], text)
+  end
+
   def test_labels_each_repository_count_with_its_own_value
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='repositories'/></r>",

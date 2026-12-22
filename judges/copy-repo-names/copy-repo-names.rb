@@ -3,11 +3,13 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'factbase/syntax'
 require 'factbase/term'
 require 'fbe/fb'
 require 'fbe/octo'
 
-ids = Fbe.fb.query('(exists repository)').each.lazy.flat_map { |f| f['repository'] }.uniq.to_a
+github = '(or (absent where) (and (eq where "github") (not (lt where "github")) (not (gt where "github"))))'
+ids = Fbe.fb.query("(and (exists repository) #{github})").each.lazy.flat_map { |f| f['repository'] }.uniq.to_a
 return if ids.empty?
 
 repos =
@@ -29,7 +31,8 @@ repos.each do |id, json|
       :and,
       [
         Factbase::Term.new(:eq, [:what, 'repo-details']),
-        Factbase::Term.new(:eq, [:repository, id])
+        Factbase::Term.new(:eq, [:repository, id]),
+        Factbase::Syntax.new(github).to_term
       ]
     )
   ).delete!
