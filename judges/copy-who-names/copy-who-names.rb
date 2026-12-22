@@ -9,6 +9,8 @@ names =
   Fbe.fb.query(
     '(and
       (eq what "who-has-name")
+      (not (eq stale "who"))
+      (absent tombstone)
       (exists who)
       (exists name))'
   ).each.filter_map do |f|
