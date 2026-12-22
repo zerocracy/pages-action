@@ -6,6 +6,14 @@ set -e -o pipefail
 
 VERSION="${PAGES_ACTION_VERSION:-0.0.0}"
 
+# Match the true spellings accepted by the GitHub Actions toolkit.
+case "${INPUT_ADLESS}" in
+    True|TRUE) INPUT_ADLESS=true ;;
+esac
+case "${INPUT_VERBOSE}" in
+    True|TRUE) INPUT_VERBOSE=true ;;
+esac
+
 if [ "${INPUT_ADLESS}" != 'true' ] && [ -z "${LATEST_VERSION}" ]; then
     echo "Checking for the latest version of zerocracy/pages-action..."
     if command -v curl >/dev/null 2>&1; then
