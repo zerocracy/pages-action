@@ -7,6 +7,35 @@ require 'factbase'
 require_relative '../test__helper'
 
 class TestCopyWhoNames < Minitest::Test
+  def test_uses_only_names_available_at_the_reporting_instant
+    fb = Factbase.new
+    %w[alice later].each_with_index do |login, index|
+      identity = fb.insert
+      identity.what = 'who-has-name'
+      identity.who = 42
+      identity.name = login
+      identity.when = Time.utc(2024, 6, 2, 10, 0, index)
+    end
+    future = fb.insert
+    future.what = 'who-has-name'
+    future.who = 99
+    future.name = 'future'
+    future.when = Time.utc(2024, 7, 1)
+    awards =
+      [42, 99].map do |user|
+        fact = fb.insert
+        fact.what = 'award'
+        fact.award = 5
+        fact.why = 'for contributing'
+        fact.when = Time.utc(2024, 6, 1)
+        fact.who = user
+        fact
+      end
+    load_it('copy-who-names', fb, 'today' => '2024-06-02T12:00:00+02:00')
+    assert_equal(['alice'], awards.first['who_name'], fb.to_json)
+    assert_nil(awards.last['who_name'], fb.to_json)
+  end
+
   def test_uses_the_first_nonblank_value_of_an_identity_name
     fb = Factbase.new
     identity = fb.insert
