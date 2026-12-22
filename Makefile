@@ -25,6 +25,7 @@ PAGES_ACTION_VERSION ?= 0.0.0
 .SECONDARY: $(FBS) $(patsubst target/fb/%.fb,target/output/%,$(FBS))
 
 export
+unexport GITHUB_STEP_SUMMARY
 
 all: assets rake entry rmi verify entries
 
