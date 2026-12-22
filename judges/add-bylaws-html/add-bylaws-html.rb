@@ -20,7 +20,7 @@ props.each do |prop, q|
   md =
     begin
       Fbe::Award.new(q).bylaw.markdown
-    rescue Fbe::Error => e
+    rescue Fbe::Error, Factbase::Syntax::Broken => e
       $loog.warn("The bylaw '#{prop}' can't be rendered: #{e.message}")
       next
     end
