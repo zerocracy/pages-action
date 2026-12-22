@@ -49,11 +49,11 @@ if [ -z "${JUDGES}" ]; then
 fi
 if [[ "${JUDGES}" == */* && -f "${JUDGES}" ]]; then
     judges_command=("${JUDGES}")
-    if [[ "${JUDGES}" != /* ]]; then
-        judges_command=("${PWD}/${JUDGES}")
-    fi
 else
     read -r -a judges_command <<< "${JUDGES//$'\n'/ }"
+fi
+if [[ "${judges_command[0]}" == */* && "${judges_command[0]}" != /* ]]; then
+    judges_command[0]="${PWD}/${judges_command[0]}"
 fi
 echo "The 'judges' gem will be started as: '${JUDGES}'"
 
