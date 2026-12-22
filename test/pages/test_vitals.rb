@@ -407,6 +407,39 @@ class TestVitals < Minitest::Test
     end
   end
 
+  def test_treats_blank_account_ids_like_missing_ids_in_the_awards_and_both_descriptions
+    xml = xslt(
+      '<xsl:apply-imports/>',
+      <<~XML,
+        <fb>
+          <f><who/><who_name>alice</who_name><award>3</award><is_human>1</is_human><when>2024-09-21T00:00:00Z</when></f>
+          <f><who> </who><who_name>bob</who_name><award>7</award><is_human>1</is_human><when>2024-09-21T00:00:00Z</when></f>
+          <f><who_name>alice</who_name><award>4</award><is_human>1</is_human><when>2024-09-21T00:00:00Z</when></f>
+          <f><who>42</who><who_name>alice</who_name><award>9</award>
+            <is_human>1</is_human><when>2024-09-21T00:00:00Z</when></f>
+          <f><what>reconciliation</what><who/><who_name>alice</who_name><when>2024-09-20T01:00:00Z</when>
+            <since>2024-09-19T00:00:00Z</since><awarded>0</awarded><balance>5</balance><payout>1</payout></f>
+        </fb>
+      XML
+      'today' => '2024-09-26T04:04:04Z', 'name' => 'test', 'logo' => 'x', 'url' => 'https://example.com',
+      'version' => '0.0.1', 'latest-version' => '0.0.1', 'fbe' => '0.0.50', 'adless' => 'false',
+      'css-links' => '', 'js-links' => '', 'css' => '', 'js' => ''
+    )
+    rows = xml.xpath('//table[@id="awards"]/tbody/tr[not(contains(@class, "sub"))]')
+    values =
+      rows.map do |row|
+        [
+          row.at_xpath('td[2]/span/a').text,
+          row.at_xpath('td[last()-1]').text.strip,
+          row.at_xpath('td[last()]').text.strip
+        ]
+      end
+    assert_equal([%w[@alice +7 12], ['@alice', '+9', ''], ['@bob', '+7', '']], values.sort)
+    %w[@name="description" @property="og:description"].each do |attr|
+      assert_includes(xml.at_xpath("//meta[#{attr}]")['content'], '23 total points earned, 3 contributors.')
+    end
+  end
+
   def test_counts_awards_without_an_id_by_login_in_the_page_descriptions
     facts = ['', '', '<who>42</who>'].map do |id|
       "<f>#{id}<who_name>shared-login</who_name><is_human>1</is_human>" \
