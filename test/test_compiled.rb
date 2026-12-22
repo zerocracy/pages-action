@@ -21,7 +21,9 @@ class TestCompiled < Minitest::Test
       $fb = []
       judge.call
       assert_equal([], $fb)
-      assert_equal(1, Coverage.peek_result.fetch(file).fetch(:lines).fetch(1))
+      lines = Coverage.peek_result.fetch(file).fetch(:lines)
+      assert_equal(File.readlines(file).size, lines.size)
+      assert_equal(1, lines.fetch(1))
     end
   end
 
