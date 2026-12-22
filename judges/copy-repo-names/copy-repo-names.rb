@@ -7,7 +7,8 @@ require 'factbase/term'
 require 'fbe/fb'
 require 'fbe/octo'
 
-ids = Fbe.fb.query('(exists repository)').each.lazy.flat_map { |f| f['repository'] }.uniq.to_a
+sources = Fbe.fb.query('(and (exists repository) (not (eq stale "repository")))')
+ids = sources.each.lazy.flat_map { |f| f['repository'] }.uniq.to_a
 return if ids.empty?
 
 repos =

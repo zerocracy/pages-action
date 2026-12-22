@@ -9,6 +9,32 @@ require 'fbe/octo'
 require_relative '../test__helper'
 
 class TestCopyRepoNames < Minitest::Test
+  def test_refreshes_only_repository_ids_with_a_live_reference
+    fb = Factbase.new
+    [[111, 'repository'], [222, 'repository'], [222, nil], [333, 'who']].each do |id, reason|
+      fact = fb.insert
+      fact.what = 'issue'
+      fact.where = 'github'
+      fact.repository = id
+      fact.stale = reason if reason
+    end
+    requested = []
+    client = Object.new
+    client.define_singleton_method(:repository) do |id|
+      requested << id
+      { full_name: "example/project-#{id}" }
+    end
+    orig = Fbe.method(:octo)
+    Fbe.define_singleton_method(:octo) { client }
+    begin
+      load_it('copy-repo-names', fb)
+    ensure
+      Fbe.define_singleton_method(:octo, orig)
+    end
+    assert_equal([222, 333], requested.sort)
+    assert_equal([222, 333], fb.query('(eq what "repo-details")').each.map(&:repository).sort)
+  end
+
   def test_copies_each_repository_referenced_by_one_fact
     fb = Factbase.new
     fact = fb.insert
