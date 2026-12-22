@@ -8,6 +8,14 @@ require 'shellwords'
 require_relative '../test__helper'
 
 class TestBadge < Minitest::Test
+  def test_averages_the_exact_point_total_after_cancellation
+    xml = badge_svg(
+      '<fb><f><award>9007199254740993</award><when>2023-12-01T00:00:00Z</when></f>' \
+      '<f><award>-9007199254740992</award><when>2023-12-02T00:00:00Z</when></f></fb>'
+    )
+    assert_includes(xml.xpath("//*[local-name()='text']").map(&:text), '+0.5', xml)
+  end
+
   def test_validate_svg
     f = File.join(__dir__, '../../target/html/simple-badge.svg')
     assert_path_exists(f, 'make did not put the badge next to the pages')
