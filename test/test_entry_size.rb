@@ -38,8 +38,26 @@ class TestEntrySize < Minitest::Test
       stdout, stderr, status = run_entry(source, dir, input)
       assert_predicate(status, :success?, "#{stdout}\n#{stderr}")
       html = File.read(File.join(dir, 'output/input facts-vitals.html'))
+      assert_includes(html, 'Fbe: 0.0.50.')
       assert_includes(html, "title=\"#{File.size(input)} bytes\"")
       assert_includes(html, '20kB</span>')
+    end
+  end
+
+  def test_unavailable_fbe_version
+    with_workspace do |source, dir, input|
+      File.write(File.join(dir, 'bin/bundle'), <<~SH)
+        #!/bin/sh
+        if [ "$*" = 'info fbe' ]; then
+          printf '  * fbe (invalid)\\n'
+          exit 7
+        fi
+      SH
+      summary = File.join(dir, 'summary.md')
+      stdout, stderr, status = run_entry(source, dir, input, 'GITHUB_STEP_SUMMARY' => summary)
+      assert_predicate(status, :success?, "#{stdout}\n#{stderr}")
+      html = File.read(File.join(dir, 'output/input facts-vitals.html'))
+      assert_includes(html, 'Fbe: unavailable.')
     end
   end
 
