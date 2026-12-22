@@ -78,6 +78,11 @@ if [ -n "${INPUT_URL}" ] && ! [[ "${INPUT_URL}" =~ ^[hH][tT][tT][pP][sS]?://[^/:
 fi
 echo "The workspace directory is: $(pwd)"
 
+# Both discovery and publication need pathname expansion, and either
+# discovery pattern may have no matches in a valid workspace.
+set +f
+shopt -u failglob
+
 if [ -z "${INPUT_FACTBASE}" ]; then
     echo "No factbase parameter provided, looking for *.fb files in current directory..."
     fb_files=()

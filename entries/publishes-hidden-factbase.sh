@@ -11,6 +11,7 @@ export BUNDLE_GEMFILE
 bundle exec judges eval .stats.fb "\$fb.insert" > /dev/null
 
 env "GITHUB_WORKSPACE=$(pwd)" \
+  'SHELLOPTS=noglob' \
   'INPUT_FACTBASE=.stats.fb' \
   'INPUT_OUTPUT=output' \
   'INPUT_VERBOSE=false' \
