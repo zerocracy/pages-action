@@ -19,7 +19,10 @@ Fbe.fb.txn do |fb|
     expected = { 'text' => latest.text, 'when' => latest['when'].min, 'total' => assessments.size }
     next if expected.all? { |key, value| current.first[key] == [value] }
   end
-  summaries.delete!
+  if summaries.delete! != current.size
+    $loog.warn('Skipping assessment refresh because a summary ID is shared with other facts')
+    raise(Factbase::Rollback)
+  end
   next unless latest
   f = fb.insert
   f.what = 'latest-assessment'
