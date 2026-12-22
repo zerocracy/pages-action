@@ -64,7 +64,7 @@ if [ -z "${GITHUB_WORKSPACE}" ]; then
     echo "Use 'make' instead: it configures all environment variables correctly."
     exit 1
 fi
-cd "${GITHUB_WORKSPACE}"
+CDPATH='' cd -- "${GITHUB_WORKSPACE}"
 
 case "${INPUT_URL}" in
     *\?*|*\#*)
