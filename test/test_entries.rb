@@ -39,6 +39,18 @@ class TestEntries < Minitest::Test
     end
   end
 
+  def test_auto_detection_ignores_action_inputs_exported_by_the_caller
+    with_entries do |base|
+      %w[entry.sh entries/auto-detects-hidden-factbase.sh].each do |script|
+        FileUtils.cp(File.join(__dir__, '..', script), File.join(base, script), preserve: true)
+      end
+      out, status = run_entries(base, 'INPUT_FACTBASE' => 'other.fb', 'INPUT_URL' => 'invalid')
+      assert_predicate(status, :success?, out)
+      log = File.read(File.join(base, 'target/entries-logs/auto-detects-hidden-factbase.sh.txt'))
+      assert_includes(log, 'Auto-detected factbase: .stats.fb')
+    end
+  end
+
   def test_runs_in_a_checkout_with_quotes_and_spaces
     with_entries('entries-"quoted" ') do |base|
       write_script(base, 'entries/pass.sh', 'pwd; printf "%s\n" "$1"')
