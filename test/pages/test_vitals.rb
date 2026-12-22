@@ -10,6 +10,23 @@ require 'webmock/minitest'
 require_relative '../test__helper'
 
 class TestVitals < Minitest::Test
+  def test_fn_pmp_matches_individual_policy_areas
+    xml = xslt(
+      '<r><xsl:value-of select="$days"/><xsl:apply-templates select="/" mode="awards"/></r>',
+      <<~XML,
+        <fb>
+          <f><what>pmp</what><area><v>scope</v><v>hr</v></area><days_of_running_balance>7</days_of_running_balance></f>
+          <f><what>pmp</what><area>hr</area><days_of_running_balance>14</days_of_running_balance></f>
+          <f><who>7</who><is_human>1</is_human><when>2024-06-01T12:00:00Z</when><award>20</award></f>
+        </fb>
+      XML
+      'today' => '2024-06-10T12:00:00Z'
+    )
+    assert_equal('7', xml.at_xpath('/r/text()').text.strip, xml)
+    assert_includes(xml.at_xpath('/r/p').text, '7 days before today', xml)
+    assert_empty(xml.xpath('//table[@id="awards"]'), xml)
+  end
+
   def test_validate_html_via_w3c
     WebMock.enable_net_connect!
     skip('not online') unless online?
