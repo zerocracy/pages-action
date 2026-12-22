@@ -30,7 +30,10 @@ end
 
 %w[quantity-of-deliverables quality-of-service].each do |qo|
   facts = Fbe.fb.query("(and (eq what '#{qo}') (exists when))").each.to_a
-  facts.sort_by! { |f| f['when'].min }
+  facts.sort_by! do |f|
+    id = f['_id']&.first.to_s
+    [f['when'].min, Integer(id, 10, exception: false) || Float::INFINITY, id]
+  end
   start = {}
   facts.each do |f|
     fresh = {}
