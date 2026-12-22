@@ -28,7 +28,11 @@
     <xsl:variable name="raw" select="/fb/f[what=$what and z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P180D')) and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="facts">
       <xsl:for-each-group select="$raw" group-by="z:iso-week(z:when(when))">
-        <xsl:variable name="week" select="current-group()"/>
+        <xsl:variable name="week" as="element(f)*">
+          <xsl:perform-sort select="current-group()">
+            <xsl:sort select="if ($relative and _id castable as xs:integer) then xs:integer(_id) else ()"/>
+          </xsl:perform-sort>
+        </xsl:variable>
         <xsl:variable name="latest" select="max(for $x in $week return z:when($x/when))"/>
         <f>
           <xsl:copy-of select="$week[z:when(when) = $latest][last()]/when"/>
