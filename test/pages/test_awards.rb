@@ -508,6 +508,31 @@ class TestAwards < Minitest::Test
     assert_equal(%w[alpha beta], rows.map { |row| row.at_xpath('./td[2]/span/a').text.delete_prefix('@') })
   end
 
+  def test_does_not_join_two_account_id_values_into_an_unrelated_recipient
+    awards = [
+      ['<v>42</v><v>99</v>', 10], ['42', 5], ['4299', 20]
+    ].map do |who, points|
+      "<f><who>#{who}</who><is_human>1</is_human>" \
+        "<award>#{points}</award><when>2024-06-03T00:00:00Z</when></f>"
+    end.join
+    identities = '<f><what>who-has-name</what><who><v>42</v><v>99</v></who><name>alice</name></f>' \
+                 '<f><what>who-has-name</what><who>4299</who><name>bob</name></f>'
+    rec = '<f><what>reconciliation</what><who>42</who><when>2024-06-04T00:00:00Z</when>' \
+          '<since>2024-06-01T00:00:00Z</since><awarded>15</awarded><payout>8</payout><balance>7</balance></f>'
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      "<fb>#{awards}#{rec}#{identities}</fb>", 'today' => '2024-06-06T00:00:00Z'
+    )
+    rows = xml.xpath('//table[@id="awards"]/tbody/tr[not(contains(@class, "sub"))]')
+    totals =
+      rows.to_h do |row|
+        [row.at_xpath('td[2]/span/a').text, row.xpath('td[last()-1]/span | td[last()]').map { |td| td.text.strip }]
+      end
+    assert_equal({ '@alice' => ['+15', '7'], '@bob' => ['+20', ''] }, totals)
+    profiles = rows.map { |row| [row.at_xpath('td[1]')['title'], row.at_xpath('td[2]/span/a')['href']] }
+    assert_equal([%w[42 https://github.com/alice], %w[4299 https://github.com/bob]], profiles.sort)
+  end
+
   def test_sums_awards_of_each_programmer_in_his_own_row
     facts = [
       ['1', 'alice', '30', '2026-10-14T00:00:00Z'],
