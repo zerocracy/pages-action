@@ -15,15 +15,17 @@ class TestClipboard < Minitest::Test
       'const log = [];',
       'let click;',
       'let copied;',
-      'const node = () => ({',
+      'const node = (arg) => ({',
+      '  markup: arg,',
       '  click: (f) => { click = f; },',
       "  attr: (name) => name === 'data-text' ? markdown : 'wrong attribute',",
-      "  after: () => log.push('shown'),",
+      "  after: (child) => log.push(['after link', child.markup]),",
+      '  siblings: (selector) => ({ append: (child) => log.push([selector, child.markup]) }),',
       '  delay() { return this; },',
       "  fadeOut(done) { log.push('faded'); if (done) { done(); } return this; },",
       "  remove: () => log.push('removed')",
       '});',
-      "global.$ = (arg) => (typeof arg === 'function' ? arg() : node());",
+      "global.$ = (arg) => (typeof arg === 'function' ? arg() : node(arg));",
       'const clipboard = { writeText: (text) => { copied = text; return Promise.resolve(); } };',
       "Object.defineProperty(globalThis, 'navigator', { value: { clipboard } });",
       'global.window = { isSecureContext: true };',
@@ -35,6 +37,9 @@ class TestClipboard < Minitest::Test
     assert_predicate(status, :success?, out)
     result = JSON.parse(out)
     assert_equal(markdown, result['copied'], 'the clicked badge Markdown must reach the clipboard')
-    assert_equal(%w[shown faded removed], result['log'], 'the checkmark stays in the page after it faded')
+    region, markup = result['log'].first
+    assert_equal('[role="status"]', region)
+    assert_includes(markup, 'Copied')
+    assert_equal(%w[faded removed], result['log'].drop(1))
   end
 end
