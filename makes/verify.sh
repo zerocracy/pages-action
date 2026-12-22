@@ -13,3 +13,5 @@ for suffix in -vitals.html -badge.svg .html .xml .json .yaml; do
         exit 1
     fi
 done
+
+ruby makes/verify-dumps.rb
