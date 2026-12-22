@@ -59,8 +59,8 @@ to print in the HTML;
 * `url` (optional) is where the static files will be visible, it must be
 the address of the `output` directory once it is published, since the vitals page
 links to `<url>/foo-vitals.html` and `<url>/foo-badge.svg`. If omitted, it is
-derived from `GITHUB_REPOSITORY_OWNER` and `GITHUB_REPOSITORY` as a GitHub Pages
-URL;
+derived from `GITHUB_REPOSITORY_OWNER` and `GITHUB_REPOSITORY` on GitHub.com.
+On an enterprise host, set `url` to the published address to enable absolute links;
 * `verbose` (default: `false`) turns on a more detailed logging.
 * `adless` (default: `false`) hides all Zerocracy banners, links, and logos
 * `github-token` (optional) is the GitHub token, defaulted to repo-scoped token
