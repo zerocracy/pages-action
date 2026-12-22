@@ -28,18 +28,17 @@
     <xsl:variable name="raw" select="/fb/f[what=$what and z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P180D')) and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="facts">
       <xsl:for-each-group select="$raw" group-by="z:iso-week(z:when(when))">
-        <xsl:variable name="week" select="current-group()"/>
-        <xsl:variable name="latest" select="max(for $x in $week return z:when($x/when))"/>
+        <xsl:variable name="week" as="element(f)*">
+          <xsl:perform-sort select="current-group()">
+            <xsl:sort select="z:when(when)"/>
+          </xsl:perform-sort>
+        </xsl:variable>
         <f>
-          <xsl:copy-of select="$week[z:when(when) = $latest][last()]/when"/>
-          <xsl:for-each select="distinct-values($week/*[starts-with(name(), 'n_')]/name())">
-            <xsl:variable name="n" select="."/>
-            <xsl:variable name="has" select="$week[*[name()=$n]]"/>
-            <xsl:variable name="finite" select="$has[exists(z:num(*[name()=$n]))]"/>
-            <xsl:variable name="points" select="if (exists($finite)) then $finite else $has"/>
-            <xsl:variable name="last" select="max(for $x in $points return z:when($x/when))"/>
-            <xsl:copy-of select="$points[z:when(when) = $last][last()]/*[name()=$n]"/>
-          </xsl:for-each>
+          <xsl:copy-of select="$week[last()]/when"/>
+          <xsl:for-each-group select="for $f in $week return $f/*[starts-with(name(), 'n_')]" group-by="name()">
+            <xsl:variable name="finite" select="current-group()[exists(z:num(.))]"/>
+            <xsl:copy-of select="if ($finite) then $finite[last()] else current-group()[last()]"/>
+          </xsl:for-each-group>
         </f>
       </xsl:for-each-group>
     </xsl:variable>
