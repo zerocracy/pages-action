@@ -51,7 +51,7 @@
       </xsl:choose>
     </xsl:variable>
     <xsl:variable name="width" select="$leftWidth + $rightWidth"/>
-    <svg width="{$width}" height="{$badgeHeight}">
+    <svg width="{$width}" height="{$badgeHeight}" viewBox="0 0 {$width} {$badgeHeight}">
       <linearGradient id="b" x2="0" y2="100%">
         <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
         <stop offset="1" stop-opacity=".1"/>
