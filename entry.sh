@@ -483,15 +483,8 @@ for file in "${files[@]}"; do
         echo "Generated file missing or empty: ${file}" >&2
         exit 1
     fi
-    destination="${INPUT_OUTPUT}/${file##*/}"
-    if [ -d "${destination}" ]; then
-        echo "Cannot replace a directory with a generated file: ${destination}" >&2
-        exit 1
-    fi
 done
-for file in "${files[@]}"; do
-    mv -- "${file}" "${INPUT_OUTPUT}/"
-done
+ruby "${SELF}/makes/publish.rb" "${staging}" "${INPUT_OUTPUT}" "${name}"
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     BUNDLE_GEMFILE="${SELF}/Gemfile" bundle exec ruby "${SELF}/makes/write-summary.rb" \

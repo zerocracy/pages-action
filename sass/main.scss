@@ -54,3 +54,8 @@ header {
 .ff {
     font-family: monospace;
 }
+
+header,
+.repositories {
+    overflow-wrap: anywhere;
+}
