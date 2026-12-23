@@ -446,6 +446,13 @@ class TestVitals < Minitest::Test
     assert_empty(doc.xpath('//head/meta[starts-with(@property, "og:image:")]'))
   end
 
+  def test_exposes_the_page_header_main_report_and_footer_as_landmarks
+    doc = Nokogiri::HTML(generate_vitals_html)
+    assert_equal(1, doc.css('[role="main"]').size)
+    assert_equal(%w[header article footer], doc.css('body > div > *').map(&:name))
+    assert(doc.at_css('[role="main"] h2'), 'the report sections must be in the main landmark')
+  end
+
   def test_omits_the_social_preview_when_an_adless_page_has_no_logo
     doc = Nokogiri::HTML(generate_vitals_html(adless: 'true', logo: ''))
     assert_empty(doc.xpath('//head/meta[starts-with(@property, "og:image")]'))
@@ -487,6 +494,15 @@ class TestVitals < Minitest::Test
   def test_carries_no_update_banner_without_the_latest_version
     html = generate_vitals_html(latest: '')
     refute_match(%r{github\.com/zerocracy/pages-action/releases}, html, html)
+  end
+
+  def test_links_only_published_versions_in_the_update_banner
+    releases = 'https://github.com/zerocracy/pages-action/releases/tag/'
+    local = Nokogiri::HTML(generate_vitals_html(version: '0.0.0')).at_css('footer p.red')
+    assert_includes(local.text, '0.0.0')
+    assert_equal(["#{releases}0.0.2"], local.css('a').map { |link| link['href'] })
+    published = Nokogiri::HTML(generate_vitals_html).at_css('footer p.red')
+    assert_equal(%w[0.0.1 0.0.2].map { |tag| "#{releases}#{tag}" }, published.css('a').map { |link| link['href'] })
   end
 
   def test_shows_the_size_of_the_factbase_rounded_in_its_units
@@ -563,10 +579,19 @@ class TestVitals < Minitest::Test
     assert_includes(File.read(f).gsub(/\s+/, ''), '.assessmentpre{white-space:pre-wrap}')
   end
 
+  def test_long_project_and_repository_names_can_wrap
+    path = File.join(__dir__, '../../target/css/main.css')
+    skip("File not found:  #{path}") unless File.exist?(path)
+    rules = File.read(path).scan(/([^{}]+)\{[^{}]*overflow-wrap:\s*anywhere\b[^{}]*\}/)
+    selectors = rules.flatten.flat_map { |rule| rule.split(',').map(&:strip) }
+    assert_includes(selectors, 'header')
+    assert_includes(selectors, '.repositories')
+  end
+
   private
 
   def generate_vitals_html(
-    adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', award: 14, today: '2024-09-26T04:04:04Z'
+    adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', award: 14, version: '0.0.1', today: '2024-09-26T04:04:04Z'
   )
     saxon = File.join(__dir__, '../../target/saxon.jar')
     skip("Saxon not built at #{saxon}") unless File.exist?(saxon)
@@ -610,13 +635,12 @@ class TestVitals < Minitest::Test
           name=test
           palette=classic
           url=https://example.com
-          version=0.0.1
           fbe=0.0.50
           css-links=
           js-links=
           css=body{}
           js=
-        ].push("today=#{today}", "adless=#{adless}", "latest-version=#{latest}", "logo=#{logo}")
+        ].push("today=#{today}", "adless=#{adless}", "latest-version=#{latest}", "logo=#{logo}", "version=#{version}")
           .concat(bytes.nil? ? [] : ["factbase-bytes=#{bytes}"]).map { |p| Shellwords.escape(p) },
         stdout: fake_loog
       )
