@@ -30,6 +30,6 @@ env "GITHUB_WORKSPACE=$(pwd)" \
   "${SELF}/entry.sh" "${SELF}" > log.txt 2>&1 || true
 cat log.txt print.args
 
-grep -A1 -Fx -- '--highlighted' print.args | grep -Fxq 'what,who'
-grep -A1 -Fx -- '--hidden' print.args | grep -Fxq '_id,_time,_version'
+grep -Fxq 'what,who' < <(grep -A1 -Fx -- '--highlighted' print.args)
+grep -Fxq '_id,_time,_version' < <(grep -A1 -Fx -- '--hidden' print.args)
 test "$(grep -A1 -Fx -- '--columns' print.args | grep -c -Fx 'when,what,repository')" -eq 4

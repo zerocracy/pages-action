@@ -179,4 +179,50 @@ class TestCopyRepoNames < Minitest::Test
     details = fb.query('(eq what "repo-details")').each.to_a
     assert_equal([12_345], details.map(&:repository), fb.to_json)
   end
+
+  def test_defaults_nil_counts_and_skips_missing_updated_at
+    fb = Factbase.new
+    award = fb.insert
+    award.what = 'award'
+    award.repository = 555
+    client = Object.new
+    client.define_singleton_method(:repository) do |_id|
+      {
+        full_name: 'acme/minimal', description: nil, private: false,
+        stargazers_count: nil, forks_count: nil, language: nil,
+        open_issues_count: nil, updated_at: nil
+      }
+    end
+    orig = Fbe.method(:octo)
+    Fbe.define_singleton_method(:octo) { client }
+    begin
+      load_it('copy-repo-names', fb)
+    ensure
+      Fbe.define_singleton_method(:octo, orig)
+    end
+    details = fb.query('(eq what "repo-details")').each.to_a
+    assert_equal(1, details.length, fb.to_json)
+    assert_equal('acme/minimal', details.first.repository_name)
+    assert_equal(0, details.first.stars)
+    assert_equal(0, details.first.forks)
+    assert_equal(0, details.first.open_issues)
+    assert_nil(details.first['updated_at'])
+  end
+
+  def test_skips_repository_without_full_name
+    fb = Factbase.new
+    award = fb.insert
+    award.what = 'award'
+    award.repository = 666
+    client = Object.new
+    client.define_singleton_method(:repository) { |_id| { full_name: nil, private: false } }
+    orig = Fbe.method(:octo)
+    Fbe.define_singleton_method(:octo) { client }
+    begin
+      load_it('copy-repo-names', fb)
+    ensure
+      Fbe.define_singleton_method(:octo, orig)
+    end
+    assert_empty(fb.query('(eq what "repo-details")').each.to_a, fb.to_json)
+  end
 end

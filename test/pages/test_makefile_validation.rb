@@ -9,6 +9,29 @@ require 'tmpdir'
 require_relative '../test__helper'
 
 class TestMakefileValidation < Minitest::Test
+  def test_restores_deleted_badge_and_vitals_files_for_an_existing_fixture
+    Dir.mktmpdir do |dir|
+      FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
+      %w[target/html target/output/sample tests].each { |path| FileUtils.mkdir_p(File.join(dir, path)) }
+      html = '<html><head><title>Sample</title></head><body><p>ok</p></body></html>'
+      { '.html' => html, '-vitals.html' => html, '-badge.svg' => '<svg/>' }.each do |suffix, data|
+        File.write(File.join(dir, "target/output/sample/sample#{suffix}"), data)
+        File.write(File.join(dir, "target/html/sample#{suffix}"), data)
+      end
+      File.write(File.join(dir, 'tests/sample.yml'), "- xpaths: /html/body/p\n")
+      File.write(File.join(dir, 'local.mk'), "include Makefile\ntarget/output/sample: ; @:\n")
+      FileUtils.touch(File.join(dir, 'target/html/sample.html'))
+      %w[sample-vitals.html sample-badge.svg].each do |name|
+        path = File.join(dir, 'target/html', name)
+        FileUtils.rm(path)
+        stdout, status = Open3.capture2e('make', '-f', 'local.mk', 'target/html/sample.html', chdir: dir)
+        assert_predicate(status, :success?, stdout)
+        assert_path_exists(path, "Make reported success with no #{name}")
+        assert_equal(File.binread(File.join(dir, 'target/output/sample', name)), File.binread(path))
+      end
+    end
+  end
+
   def test_reruns_changed_xpath_even_when_output_directory_timestamp_is_unchanged
     Dir.mktmpdir do |dir|
       FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
