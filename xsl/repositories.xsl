@@ -17,40 +17,46 @@
         </h2>
         <ul>
           <xsl:for-each select="/fb/f[what='repo-details']">
-            <xsl:sort select="lower-case(repository_name)"/>
+            <xsl:sort select="lower-case(z:value(repository_name))"/>
+            <xsl:variable name="repo" select="z:value(repository_name)"/>
+            <xsl:variable name="updated" select="z:value(updated_at)"/>
             <li>
-              <a href="https://github.com/{repository_name}">
-                <xsl:value-of select="repository_name"/>
+              <a href="https://github.com/{$repo}">
+                <xsl:value-of select="$repo"/>
               </a>
-              <xsl:if test="description != ''">
+              <xsl:if test="z:value(description) != ''">
                 <xsl:text> </xsl:text>
-                <xsl:value-of select="description"/>
+                <xsl:value-of select="z:value(description)"/>
               </xsl:if>
-              <xsl:text> [ </xsl:text>
-              <xsl:value-of select="z:counted(stars, 'star')"/>
-              <xsl:text> · </xsl:text>
-              <xsl:value-of select="z:counted(forks, 'fork')"/>
-              <xsl:if test="language != ''">
-                <xsl:text> · </xsl:text>
-                <xsl:value-of select="language"/>
+              <xsl:variable name="figures" as="xs:string*">
+                <xsl:if test="normalize-space(z:value(stars)) != ''">
+                  <xsl:sequence select="z:counted(z:value(stars), 'star')"/>
+                </xsl:if>
+                <xsl:if test="normalize-space(z:value(forks)) != ''">
+                  <xsl:sequence select="z:counted(z:value(forks), 'fork')"/>
+                </xsl:if>
+                <xsl:if test="normalize-space(z:value(language)) != ''">
+                  <xsl:sequence select="z:value(language)"/>
+                </xsl:if>
+                <xsl:if test="normalize-space(z:value(open_issues)) != ''">
+                  <xsl:variable name="noun" select="if (z:value(open_issues) = '1') then 'issue or pull request' else 'issues and pull requests'"/>
+                  <xsl:sequence select="concat(z:value(open_issues), ' open ', $noun)"/>
+                </xsl:if>
+              </xsl:variable>
+              <xsl:if test="exists($figures) or normalize-space($updated) != ''">
+                <xsl:text> [ </xsl:text>
+                <xsl:value-of select="string-join($figures, ' · ')"/>
+                <xsl:if test="normalize-space($updated) != ''">
+                  <xsl:if test="exists($figures)">
+                    <xsl:text> · </xsl:text>
+                  </xsl:if>
+                  <xsl:text>updated </xsl:text>
+                  <time class="relative-time" datetime="{$updated}" title="{substring($updated, 1, 10)}">
+                    <xsl:value-of select="substring($updated, 1, 10)"/>
+                  </time>
+                </xsl:if>
+                <xsl:text> ]</xsl:text>
               </xsl:if>
-              <xsl:text> · </xsl:text>
-              <xsl:value-of select="open_issues"/>
-              <xsl:text> open </xsl:text>
-              <xsl:value-of select="if (string(open_issues) = '1') then 'issue or pull request' else 'issues and pull requests'"/>
-              <xsl:if test="updated_at != ''">
-                <xsl:text> · updated </xsl:text>
-                <time class="relative-time">
-                  <xsl:attribute name="datetime">
-                    <xsl:value-of select="updated_at"/>
-                  </xsl:attribute>
-                  <xsl:attribute name="title">
-                    <xsl:value-of select="substring(updated_at, 1, 10)"/>
-                  </xsl:attribute>
-                  <xsl:value-of select="substring(updated_at, 1, 10)"/>
-                </time>
-              </xsl:if>
-              <xsl:text> ]</xsl:text>
             </li>
           </xsl:for-each>
         </ul>

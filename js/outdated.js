@@ -23,13 +23,13 @@ const OUTDATED_THRESHOLD_HOURS = 24;
 function getMonthsDifference(startDate, endDate) {
   const shifted = (months) => {
     const moved = new Date(startDate.getTime());
-    moved.setDate(1);
-    moved.setMonth(moved.getMonth() + months);
-    const lastDay = new Date(moved.getFullYear(), moved.getMonth() + 1, 0).getDate();
-    moved.setDate(Math.min(startDate.getDate(), lastDay));
+    moved.setUTCDate(1);
+    moved.setUTCMonth(moved.getUTCMonth() + months);
+    const lastDay = new Date(Date.UTC(moved.getUTCFullYear(), moved.getUTCMonth() + 1, 0)).getUTCDate();
+    moved.setUTCDate(Math.min(startDate.getUTCDate(), lastDay));
     return moved;
   };
-  let totalMonths = (endDate.getFullYear() - startDate.getFullYear()) * 12 + endDate.getMonth() - startDate.getMonth();
+  let totalMonths = (endDate.getUTCFullYear() - startDate.getUTCFullYear()) * 12 + endDate.getUTCMonth() - startDate.getUTCMonth();
   while (totalMonths > 0 && shifted(totalMonths) > endDate) {
     totalMonths -= 1;
   }
@@ -82,7 +82,7 @@ function displayOutdatedWarning() {
     const message = `This page was generated ${formatRelativeTime(age, new Date(time))}. The information is most probably outdated.`;
     if (warning.length === 0) {
       $('footer').prepend(`<p id="page-outdated-warning" class='red'>${message}</p>`);
-    } else {
+    } else if (warning.text() !== message) {
       warning.text(message);
     }
   } else if (warning.length > 0) {
@@ -105,7 +105,9 @@ function updateTimeDisplay() {
     const timeDiff = currentDate - publishedDate;
     const startDate = new Date(publishedDate);
     const relativeTime = formatRelativeTime(timeDiff, startDate);
-    $element.text(relativeTime);
+    if ($element.text() !== relativeTime) {
+      $element.text(relativeTime);
+    }
   });
 }
 

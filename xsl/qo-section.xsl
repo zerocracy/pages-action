@@ -24,6 +24,7 @@
     <xsl:param name="title" as="xs:string"/>
     <xsl:param name="colors" as="xs:string" select="'n_composite:orange'"/>
     <xsl:param name="before"/>
+    <xsl:variable name="relative" select="$what = ('quality-of-service', 'quantity-of-deliverables')"/>
     <xsl:variable name="raw" select="/fb/f[what=$what and z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P180D')) and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="facts">
       <xsl:for-each-group select="$raw" group-by="z:iso-week(z:when(when))">
@@ -34,8 +35,10 @@
           <xsl:for-each select="distinct-values($week/*[starts-with(name(), 'n_')]/name())">
             <xsl:variable name="n" select="."/>
             <xsl:variable name="has" select="$week[*[name()=$n]]"/>
-            <xsl:variable name="last" select="max(for $x in $has return z:when($x/when))"/>
-            <xsl:copy-of select="$has[z:when(when) = $last][last()]/*[name()=$n]"/>
+            <xsl:variable name="finite" select="$has[exists(z:num(*[name()=$n]))]"/>
+            <xsl:variable name="points" select="if (exists($finite)) then $finite else $has"/>
+            <xsl:variable name="last" select="max(for $x in $points return z:when($x/when))"/>
+            <xsl:copy-of select="$points[z:when(when) = $last][last()]/*[name()=$n]"/>
           </xsl:for-each>
         </f>
       </xsl:for-each-group>
@@ -50,6 +53,9 @@
         </p>
       </xsl:when>
       <xsl:otherwise>
+        <xsl:if test="$relative">
+          <p>Values show the change relative to each metric's first measurement. A value of 0 means no change, 0.5 means +50%, and -0.5 means -50%.</p>
+        </xsl:if>
         <xsl:if test="$before != ''">
           <xsl:copy-of select="$before"/>
         </xsl:if>
@@ -58,12 +64,47 @@
             <xsl:text> </xsl:text>
           </canvas>
         </div>
+        <details id="{$what}-lines" hidden="hidden">
+          <summary>
+            <xsl:text>Choose chart lines</xsl:text>
+          </summary>
+          <label>
+            <xsl:text>Chart line </xsl:text>
+            <select>
+              <xsl:text> </xsl:text>
+            </select>
+          </label>
+          <label>
+            <input type="checkbox"/>
+            <xsl:text> Visible</xsl:text>
+          </label>
+          <table>
+            <caption>
+              <xsl:text>Chart values</xsl:text>
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Week</th>
+                <th scope="col">
+                  <xsl:value-of select="if ($relative) then 'Relative change' else 'Value'"/>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <xsl:text> </xsl:text>
+            </tbody>
+          </table>
+        </details>
+        <xsl:variable name="ordered" as="element(f)*">
+          <xsl:perform-sort select="$facts/f">
+            <xsl:sort select="z:when(when)"/>
+          </xsl:perform-sort>
+        </xsl:variable>
         <xsl:variable name="js-content">
           <xsl:text>$(function(){qo_render('</xsl:text>
           <xsl:value-of select="$what"/>
           <xsl:text>',{labels:[</xsl:text>
-          <xsl:for-each select="$facts/f">
-            <xsl:sort select="z:when(when)" order="ascending"/>
+          <xsl:for-each select="$ordered">
             <xsl:if test="position() &gt; 1">
               <xsl:text>,</xsl:text>
             </xsl:if>
@@ -72,8 +113,7 @@
             <xsl:text>'</xsl:text>
           </xsl:for-each>
           <xsl:text>],fullDates:[</xsl:text>
-          <xsl:for-each select="$facts/f">
-            <xsl:sort select="z:when(when)" order="ascending"/>
+          <xsl:for-each select="$ordered">
             <xsl:if test="position() &gt; 1">
               <xsl:text>,</xsl:text>
             </xsl:if>
@@ -110,18 +150,25 @@
               <xsl:text>,hidden:true</xsl:text>
             </xsl:if>
             <xsl:text>,data:[</xsl:text>
-            <xsl:for-each select="$facts/f">
-              <xsl:sort select="z:when(when)" order="ascending"/>
+            <xsl:for-each select="$ordered">
               <xsl:if test="position() &gt; 1">
                 <xsl:text>,</xsl:text>
               </xsl:if>
-              <xsl:variable name="cell" select="z:value(*[name()=$n][1])"/>
+              <xsl:variable name="cell" select="normalize-space(z:value(*[name()=$n][1]))"/>
               <xsl:choose>
-                <xsl:when test="not(normalize-space($cell) castable as xs:decimal)">
+                <xsl:when test="not($cell castable as xs:double)">
                   <xsl:text>null</xsl:text>
                 </xsl:when>
                 <xsl:otherwise>
-                  <xsl:value-of select="xs:decimal(normalize-space($cell))"/>
+                  <xsl:variable name="num" select="xs:double($cell)"/>
+                  <xsl:choose>
+                    <xsl:when test="$num != $num or abs($num) = xs:double('INF')">
+                      <xsl:text>null</xsl:text>
+                    </xsl:when>
+                    <xsl:otherwise>
+                      <xsl:value-of select="$num"/>
+                    </xsl:otherwise>
+                  </xsl:choose>
                 </xsl:otherwise>
               </xsl:choose>
             </xsl:for-each>

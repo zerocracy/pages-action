@@ -4,6 +4,10 @@
 * SPDX-License-Identifier: MIT
 -->
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:z="https://www.zerocracy.com" version="2.0" exclude-result-prefixes="xs z">
+  <xsl:function name="z:identity-login" as="xs:string">
+    <xsl:param name="identity" as="element(f)"/>
+    <xsl:sequence select="string(($identity/name/v | $identity/name[not(v)])[normalize-space(.) != ''][1])"/>
+  </xsl:function>
   <xsl:variable name="days" select="z:pmp('hr', 'days_of_running_balance', '28')"/>
   <xsl:variable name="weeks" select="xs:integer(ceiling(xs:float($days) div 7))"/>
   <xsl:variable name="since" select="xs:dateTime($today) - xs:dayTimeDuration(concat('P', $days, 'D'))"/>
@@ -291,21 +295,29 @@
           <xsl:sort select="sum(current-group()/award)" data-type="number" order="descending"/>
           <xsl:variable name="key" select="current-grouping-key()"/>
           <xsl:variable name="id" select="if (starts-with($key, 'id:')) then substring-after($key, 'id:') else ''"/>
-          <xsl:variable name="identities" select="$fb/f[what='who-has-name' and who=$id]"/>
+          <xsl:variable name="identities" select="$fb/f[what='who-has-name' and who=$id and z:identity-login(.) != '']"/>
           <xsl:variable name="name">
             <xsl:choose>
               <xsl:when test="$id != '' and $identities">
                 <xsl:for-each select="$identities">
                   <xsl:sort select="exists(when)" data-type="number" order="ascending"/>
                   <xsl:sort select="z:when(when)" order="ascending"/>
-                  <xsl:sort select="name" order="ascending"/>
+                  <xsl:sort select="z:identity-login(.)" order="ascending"/>
                   <xsl:if test="position() = last()">
-                    <xsl:value-of select="name"/>
+                    <xsl:value-of select="z:identity-login(.)"/>
                   </xsl:if>
                 </xsl:for-each>
               </xsl:when>
+              <xsl:when test="$id = ''">
+                <xsl:value-of select="substring-after($key, 'name:')"/>
+              </xsl:when>
               <xsl:otherwise>
-                <xsl:value-of select="if ($id = '') then substring-after($key, 'name:') else current-group()[last()]/who_name"/>
+                <xsl:for-each select="current-group()/who_name[normalize-space(.) != '']">
+                  <xsl:sort select="z:when(../when)" order="ascending"/>
+                  <xsl:if test="position() = last()">
+                    <xsl:value-of select="."/>
+                  </xsl:if>
+                </xsl:for-each>
               </xsl:otherwise>
             </xsl:choose>
           </xsl:variable>
@@ -362,26 +374,36 @@
   <xsl:template name="programmer">
     <xsl:param name="id"/>
     <xsl:param name="name"/>
+    <xsl:variable name="details" select="concat('details-', generate-id(.))"/>
     <tr>
       <td class="avatar" title="{$id}">
-        <a href="https://github.com/{$name}">
-          <img src="https://github.com/{$name}.png?size=64" width="64" height="64" alt="@{$name}" loading="lazy"/>
-        </a>
+        <xsl:if test="string($name) != ''">
+          <a href="https://github.com/{$name}">
+            <img src="https://github.com/{$name}.png?size=64" width="64" height="64" alt="@{$name}" loading="lazy"/>
+          </a>
+        </xsl:if>
       </td>
       <td>
         <span class="ff" title="{$id}">
-          <a>
-            <xsl:attribute name="href">
-              <xsl:text>https://github.com/</xsl:text>
-              <xsl:value-of select="$name"/>
-            </xsl:attribute>
-            <xsl:text>@</xsl:text>
-            <xsl:value-of select="$name"/>
-          </a>
+          <xsl:choose>
+            <xsl:when test="string($name) != ''">
+              <a href="https://github.com/{$name}">
+                <xsl:text>@</xsl:text>
+                <xsl:value-of select="$name"/>
+              </a>
+            </xsl:when>
+            <xsl:when test="$id != ''">
+              <xsl:text>Account #</xsl:text>
+              <xsl:value-of select="$id"/>
+            </xsl:when>
+            <xsl:otherwise>
+              <xsl:text>Unknown contributor</xsl:text>
+            </xsl:otherwise>
+          </xsl:choose>
         </span>
         <xsl:text> (</xsl:text>
         <xsl:variable name="c" select="count($facts[(if ($id != '') then who=$id else (not(who) and who_name=$name))]/award)"/>
-        <a href="#" onclick="$('.p_{$name}').toggle(); return false;">
+        <a href="#" aria-expanded="false" onclick="$('.{$details}').toggle(); this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true'); return false;">
           <xsl:value-of select="$c"/>
           <xsl:text> award</xsl:text>
           <xsl:if test="$c != 1">
@@ -400,7 +422,7 @@
       </xsl:if>
     </tr>
     <xsl:if test="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and who_name=$name))]">
-      <tr class="sub tablesorter-childRow p-table p_{$name}" style="display: none;">
+      <tr class="sub tablesorter-childRow p-table p_{$name} {$details}" style="display: none;">
         <td>
           <!-- Avatar -->
           <xsl:text> </xsl:text>
@@ -415,6 +437,7 @@
             <xsl:choose>
               <xsl:when test="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:in-week(z:when(when), $week)]">
                 <xsl:for-each select="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:in-week(z:when(when), $week)]">
+                  <xsl:sort select="z:when(when)"/>
                   <xsl:if test="position() &gt; 1">
                     <br/>
                   </xsl:if>
@@ -461,7 +484,7 @@
     <xsl:for-each select="$facts[(if ($id != '') then who=$id else (not(who) and who_name=$name))]">
       <xsl:sort select="z:when(when)"/>
       <xsl:variable name="fact" select="."/>
-      <tr class="sub tablesorter-childRow p-table p_{$name}" style="display: none;">
+      <tr class="sub tablesorter-childRow p-table p_{$name} {$details}" style="display: none;">
         <td>
           <!-- Avatar -->
           <xsl:text> </xsl:text>

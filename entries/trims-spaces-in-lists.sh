@@ -24,12 +24,12 @@ env "GITHUB_WORKSPACE=$(pwd)" \
   'INPUT_FACTBASE=test.fb' \
   'INPUT_OUTPUT=output' \
   'INPUT_VERBOSE=false' \
-  'INPUT_COLUMNS= when, what ,repository ' \
+  $'INPUT_COLUMNS= when,\n what ,repository ' \
   'INPUT_HIGHLIGHTED=what ,  who' \
   'INPUT_HIDDEN=_id, _time,  _version' \
   "${SELF}/entry.sh" "${SELF}" > log.txt 2>&1 || true
 cat log.txt print.args
 
-grep -A1 -Fx -- '--highlighted' print.args | grep -Fxq 'what,who'
-grep -A1 -Fx -- '--hidden' print.args | grep -Fxq '_id,_time,_version'
+grep -Fxq 'what,who' < <(grep -A1 -Fx -- '--highlighted' print.args)
+grep -Fxq '_id,_time,_version' < <(grep -A1 -Fx -- '--hidden' print.args)
 test "$(grep -A1 -Fx -- '--columns' print.args | grep -c -Fx 'when,what,repository')" -eq 4

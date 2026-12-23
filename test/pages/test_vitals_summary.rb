@@ -58,7 +58,7 @@ class TestVitalsSummary < Minitest::Test
       File.write(input, "<fb>#{facts}</fb>")
       qbash(
         [
-          "java -jar #{Shellwords.escape(File.join(__dir__, '../../target/saxon.jar'))}",
+          "java -cp #{Shellwords.escape(File.join(__dir__, '../../target/*'))} net.sf.saxon.Transform",
           "-s:#{Shellwords.escape(input)}",
           "-xsl:#{Shellwords.escape(File.join(__dir__, '../../xsl/vitals.xsl'))}",
           "-o:#{Shellwords.escape(output)}"

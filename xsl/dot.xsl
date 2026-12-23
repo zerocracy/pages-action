@@ -21,6 +21,21 @@
     <h2>
       <xsl:text>Dimensions of Terrain (DoT)</xsl:text>
     </h2>
+    <xsl:variable name="weekly" as="element(week)*">
+      <xsl:for-each select="1 to $weeks">
+        <xsl:variable name="week" select="xs:integer(.)"/>
+        <xsl:variable name="sorted" as="element(f)*">
+          <xsl:perform-sort select="$dot_facts[z:in-week(z:when(when), $week)]">
+            <xsl:sort select="z:when(when)"/>
+          </xsl:perform-sort>
+        </xsl:variable>
+        <week>
+          <xsl:for-each-group select="for $f in $sorted return $f/*[contains(name(), '_') and not(starts-with(name(), '_'))]" group-by="name()">
+            <xsl:copy-of select="current-group()[last()]"/>
+          </xsl:for-each-group>
+        </week>
+      </xsl:for-each>
+    </xsl:variable>
     <table>
       <colgroup>
         <!-- Name -->
@@ -63,31 +78,10 @@
             <td class="ff">
               <xsl:value-of select="$n"/>
             </td>
-            <xsl:for-each select="1 to $weeks">
-              <xsl:variable name="week" select="xs:integer(.)"/>
-              <xsl:variable name="sorted" as="element()*">
-                <xsl:perform-sort select="$dot_facts[z:in-week(z:when(when), $week) and *[name()=$n]]">
-                  <xsl:sort select="z:when(when)" order="ascending"/>
-                </xsl:perform-sort>
-              </xsl:variable>
-              <xsl:variable name="f" select="$sorted[last()]"/>
+            <xsl:for-each select="$weekly">
+              <xsl:variable name="measurement" select="*[name()=$n]"/>
               <td class="ff right">
-                <xsl:choose>
-                  <xsl:when test="$f">
-                    <xsl:variable name="v" select="$f/*[name()=$n]"/>
-                    <xsl:choose>
-                      <xsl:when test="$v">
-                        <xsl:value-of select="z:value($v)"/>
-                      </xsl:when>
-                      <xsl:otherwise>
-                        <xsl:text> </xsl:text>
-                      </xsl:otherwise>
-                    </xsl:choose>
-                  </xsl:when>
-                  <xsl:otherwise>
-                    <xsl:text> </xsl:text>
-                  </xsl:otherwise>
-                </xsl:choose>
+                <xsl:value-of select="if ($measurement) then z:value($measurement) else ' '"/>
               </td>
             </xsl:for-each>
           </tr>
