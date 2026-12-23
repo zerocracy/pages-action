@@ -64,6 +64,7 @@
     <xsl:param name="title" as="xs:string"/>
     <xsl:param name="colors" as="xs:string" select="'n_composite:orange'"/>
     <xsl:param name="before"/>
+    <xsl:variable name="relative" select="$what = ('quality-of-service', 'quantity-of-deliverables')"/>
     <xsl:variable name="history" select="/fb/f[what=$what and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="observations" select="$history[z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P180D'))]"/>
     <xsl:variable name="paired" as="xs:string*">
@@ -103,8 +104,10 @@
           <xsl:for-each select="distinct-values($week/*[starts-with(name(), 'n_')]/name())">
             <xsl:variable name="n" select="."/>
             <xsl:variable name="has" select="$week[*[name()=$n]]"/>
-            <xsl:variable name="last" select="max(for $x in $has return z:when($x/when))"/>
-            <xsl:copy-of select="$has[z:when(when) = $last][last()]/*[name()=$n]"/>
+            <xsl:variable name="finite" select="$has[exists(z:num(*[name()=$n]))]"/>
+            <xsl:variable name="points" select="if (exists($finite)) then $finite else $has"/>
+            <xsl:variable name="last" select="max(for $x in $points return z:when($x/when))"/>
+            <xsl:copy-of select="$points[z:when(when) = $last][last()]/*[name()=$n]"/>
           </xsl:for-each>
         </f>
       </xsl:for-each-group>
@@ -119,6 +122,9 @@
         </p>
       </xsl:when>
       <xsl:otherwise>
+        <xsl:if test="$relative">
+          <p>Values show the change relative to each metric's first measurement. A value of 0 means no change, 0.5 means +50%, and -0.5 means -50%.</p>
+        </xsl:if>
         <xsl:if test="$before != ''">
           <xsl:copy-of select="$before"/>
         </xsl:if>
@@ -148,7 +154,9 @@
             <thead>
               <tr>
                 <th scope="col">Week</th>
-                <th scope="col">Value</th>
+                <th scope="col">
+                  <xsl:value-of select="if ($relative) then 'Relative change' else 'Value'"/>
+                </th>
               </tr>
             </thead>
             <tbody>
