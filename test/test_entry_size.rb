@@ -33,6 +33,25 @@ class TestEntrySize < Minitest::Test
     end
   end
 
+  def test_keeps_the_published_set_if_a_successful_export_is_missing_or_empty
+    %w[missing empty].each do |mode|
+      with_workspace do |source, dir, input|
+        output = File.join(dir, 'output')
+        FileUtils.mkdir_p(output)
+        json = File.join(output, 'input facts.json')
+        page = File.join(output, 'input facts-vitals.html')
+        File.write(json, 'previous JSON')
+        File.write(page, 'previous page')
+        stdout, stderr, status = run_entry(source, dir, input, { 'JSON_EXPORT' => mode })
+        refute_predicate(status, :success?, "#{stdout}\n#{stderr}")
+        assert_includes(stderr, 'input facts.json')
+        assert_equal('previous JSON', File.read(json))
+        assert_equal('previous page', File.read(page))
+        assert_equal([File.basename(page), File.basename(json)], Dir.children(output).sort)
+      end
+    end
+  end
+
   def test_passes_the_binary_size_after_the_judges_update_to_the_renderer
     with_workspace do |source, dir, input|
       stdout, stderr, status = run_entry(source, dir, input)
@@ -92,6 +111,12 @@ class TestEntrySize < Minitest::Test
         <<~SH
           #!/usr/bin/env bash
           set -eu
+          if [[ "$1" == print && "${@: -1}" == *.json ]]; then
+            case "${JSON_EXPORT:-}" in
+              missing) exit 0 ;;
+              empty) : > "${@: -1}"; exit 0 ;;
+            esac
+          fi
           case "$1" in
             update) printf 'updated' >> "${@: -1}" ;;
             print) printf '<fb size="1"><f><note>hello</note></f></fb>' > "${@: -1}" ;;
