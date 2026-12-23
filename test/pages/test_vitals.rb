@@ -430,6 +430,27 @@ class TestVitals < Minitest::Test
     assert_empty(doc.xpath('//head/meta[starts-with(@property, "og:image:")]'))
   end
 
+  def test_resolves_adless_preview_images_against_the_published_directory
+    base = 'https://example.org/projects/report'
+    {
+      ['logos/team.svg', base] => ["#{base}/logos/team.svg"],
+      ['../team.svg', base] => ['https://example.org/projects/team.svg'],
+      ['/team.svg', base] => ['https://example.org/team.svg'],
+      ['logos/team.svg', "#{base}/"] => ["#{base}/logos/team.svg"],
+      ['https://cdn.example.org/our logo.svg', ''] => ['https://cdn.example.org/our%20logo.svg'],
+      ['https://', ''] => [],
+      ['https:///logo.svg', ''] => [],
+      ['https://cdn.example.org/bad%name.svg', ''] => [],
+      ['logos/team.svg', ''] => [],
+      ['bad%name.svg', base] => [],
+      ['https://cdn.example.org/team.svg', ''] => ['https://cdn.example.org/team.svg']
+    }.each do |(logo, url), expected|
+      doc = Nokogiri::HTML(generate_vitals_html(adless: 'true', logo:, url:))
+      assert_equal(expected, doc.xpath('//head/meta[@property="og:image"]/@content').map(&:value), logo)
+      assert_equal(logo, doc.at_css('header img')['src'])
+    end
+  end
+
   def test_exposes_the_page_header_main_report_and_footer_as_landmarks
     doc = Nokogiri::HTML(generate_vitals_html)
     assert_equal(1, doc.css('[role="main"]').size)
@@ -574,7 +595,9 @@ class TestVitals < Minitest::Test
 
   private
 
-  def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', award: 14, version: '0.0.1')
+  def generate_vitals_html(
+    adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', url: 'https://example.com', award: 14, version: '0.0.1'
+  )
     saxon = File.join(__dir__, '../../target/saxon.jar')
     skip("Saxon not built at #{saxon}") unless File.exist?(saxon)
     Dir.mktmpdir do |dir|
@@ -617,13 +640,12 @@ class TestVitals < Minitest::Test
           today=2024-09-26T04:04:04Z
           name=test
           palette=classic
-          url=https://example.com
           fbe=0.0.50
           css-links=
           js-links=
           css=body{}
           js=
-        ].push("adless=#{adless}", "latest-version=#{latest}", "logo=#{logo}", "version=#{version}")
+        ].push("url=#{url}", "adless=#{adless}", "latest-version=#{latest}", "logo=#{logo}", "version=#{version}")
           .concat(bytes.nil? ? [] : ["factbase-bytes=#{bytes}"]).map { |p| Shellwords.escape(p) },
         stdout: fake_loog
       )
