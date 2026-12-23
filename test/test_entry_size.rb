@@ -90,8 +90,8 @@ class TestEntrySize < Minitest::Test
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p(%w[bin target/css target/js].map { |path| File.join(dir, path) })
       %w[Gemfile Gemfile.lock].each { |name| FileUtils.ln_s(File.join(source, name), File.join(dir, name)) }
-      FileUtils.ln_s(File.join(source, 'xsl'), File.join(dir, 'target/xsl'))
       FileUtils.ln_s(File.join(source, 'makes'), File.join(dir, 'makes'))
+      FileUtils.ln_s(File.join(source, 'xsl'), File.join(dir, 'target/xsl'))
       Dir.glob(File.join(source, 'target/*.jar')).each do |jar|
         FileUtils.ln_s(jar, File.join(dir, 'target', File.basename(jar)))
       end
