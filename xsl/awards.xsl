@@ -8,7 +8,9 @@
     <xsl:param name="identity" as="element(f)"/>
     <xsl:sequence select="string(($identity/name/v | $identity/name[not(v)])[normalize-space(.) != ''][1])"/>
   </xsl:function>
-  <xsl:variable name="days" select="z:pmp('hr', 'days_of_running_balance', '28')"/>
+  <xsl:variable name="score-days" select="normalize-space(z:pmp('hr', 'days_of_running_score', ''))"/>
+  <xsl:variable name="score-window" select="if ($score-days castable as xs:decimal) then xs:decimal($score-days) else 0"/>
+  <xsl:variable name="days" select="z:pmp('hr', 'days_of_running_balance', if ($score-window gt 0 and $score-window = floor($score-window)) then string(xs:integer($score-window)) else '28')"/>
   <xsl:variable name="weeks" select="xs:integer(ceiling(xs:float($days) div 7))"/>
   <xsl:variable name="since" select="xs:dateTime($today) - xs:dayTimeDuration(concat('P', $days, 'D'))"/>
   <xsl:variable name="facts" select="$fb/f[award and z:when(when) &gt; $since and z:when(when) &lt;= xs:dateTime($today) and is_human = 1]"/>
@@ -17,7 +19,7 @@
     Takes week number (e.g. 4) and returns ISO-8601 date of the
     Monday of this week. Weeks counting starts from the n-th week
     before $today (total number of weeks is specified in
-    the "days_of_running_balance" property of the "pmp/hr" fact. Thus,
+    the HR running score, unless days_of_running_balance overrides it. Thus,
     if the week number is 2 and there are 56 days of running balance, it is
     the 7th week back in the past from today.
     -->

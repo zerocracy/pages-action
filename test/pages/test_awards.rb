@@ -490,6 +490,31 @@ class TestAwards < Minitest::Test
     )
   end
 
+  def test_uses_the_explicit_hr_running_score_window_when_no_report_override_exists
+    configured = '<days_of_running_score>42</days_of_running_score>'
+    {
+      configured => [6, '+13'],
+      '<days_of_running_score>42.0</days_of_running_score>' => [6, '+13'],
+      "#{configured}<days_of_running_balance>7</days_of_running_balance>" => [1, '+3'],
+      '<days_of_running_score>0</days_of_running_score>' => [4, '+3'],
+      '' => [4, '+3']
+    }.each do |setting, expected|
+      xml = xslt(
+        "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+        <<~XML,
+          <fb>
+            <f><what>pmp</what><area>hr</area>#{setting}</f>
+            <f><who>1</who><is_human>1</is_human><award>10</award><when>2024-05-31T00:00:00Z</when></f>
+            <f><who>1</who><is_human>1</is_human><award>3</award><when>2024-07-04T00:00:00Z</when></f>
+          </fb>
+        XML
+        'today' => '2024-07-05T00:00:00Z'
+      )
+      weeks = xml.xpath('//thead//th[starts-with(@title,"Week #")]').size
+      assert_equal(expected, [weeks, xml.xpath('//tfoot/tr/td[last()]/span').text], setting)
+    end
+  end
+
   def test_sorts_programmers_by_their_total_awards
     facts = [
       [1, 'alpha', '1', '2024-06-01T00:00:00Z'],
