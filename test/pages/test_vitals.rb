@@ -5,24 +5,40 @@
 
 require 'nokogiri'
 require 'online'
+require 'open3'
 require 'w3c_validators'
 require 'webmock/minitest'
 require_relative '../test__helper'
 
 class TestVitals < Minitest::Test
   def test_validate_html_via_w3c
-    WebMock.enable_net_connect!
-    skip('not online') unless online?
-    html = generate_vitals_html
-    begin
+    WebMock.enable_net_connect! do
+      skip('not online') unless online?
+      html = generate_vitals_html
       v = W3CValidators::NuValidator.new.validate_text(html)
       errors = v.errors.map { |e| "  Line #{e.line}: #{e.message.strip}" }.join("\n")
       assert_empty(v.errors, "W3C validation errors:\n#{errors}\n\nHTML:\n#{html}")
+    rescue Net::HTTPRetriableError => e
+      raise unless e.response.is_a?(Net::HTTPTemporaryRedirect) &&
+                   e.response['location'].to_s.start_with?('https://status.w3.org/incidents/')
+      jar = File.expand_path('../../node_modules/vnu-jar/build/dist/vnu.jar', __dir__)
+      output, status = Open3.capture2e('java', '-Xss4m', '-jar', jar, '--errors-only', '-', stdin_data: html)
+      assert_predicate(status, :success?, output)
     rescue Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
            SocketError, Net::OpenTimeout, Net::ReadTimeout,
            W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
            OpenSSL::SSL::SSLError
       skip('W3C validator unavailable')
+    end
+  end
+
+  def test_skipping_the_validator_preserves_the_network_policy_for_the_next_test
+    WebMock.disable_net_connect!(allow_localhost: true) do
+      validation = self.class.new('test_validate_html_via_w3c')
+      validation.define_singleton_method(:online?) { false }
+      assert_predicate(validation.run, :skipped?)
+      refute(WebMock.net_connect_allowed?('https://api.github.com'))
+      assert(WebMock.net_connect_allowed?('http://localhost'))
     end
   end
 
@@ -38,6 +54,20 @@ class TestVitals < Minitest::Test
       assert_equal(v[0], xml.xpath('/span/@class').to_s, xml)
       assert_equal(v[1], xml.xpath('/span/text()').to_s, xml)
     end
+  end
+
+  def test_validates_locally_when_w3c_redirects_to_an_incident
+    incident = 'https://status.w3.org/incidents/example'
+    validate_redirect(incident, '<!doctype html><html lang="en"><title>Vitals</title><p>Report</p></html>')
+    error =
+      assert_raises(Minitest::Assertion) do
+        validate_redirect(incident, '<!doctype html><html lang="en"><p>Missing title</p></html>')
+      end
+    assert_match(/title/, error.message)
+  end
+
+  def test_propagates_unrelated_validator_redirects
+    assert_raises(Net::HTTPRetriableError) { validate_redirect('https://example.org/other', '<p>Report</p>') }
   end
 
   def test_renders_a_fact_that_has_two_moments
@@ -573,6 +603,17 @@ class TestVitals < Minitest::Test
   end
 
   private
+
+  def validate_redirect(location, html)
+    WebMock.disable_net_connect! do
+      stub_request(:post, /#{Regexp.escape(W3CValidators::NuValidator::MARKUP_VALIDATOR_URI)}/o)
+        .to_return(status: 307, headers: { 'Location' => location })
+      validation = self.class.new('test_validate_html_via_w3c')
+      validation.define_singleton_method(:online?) { true }
+      validation.define_singleton_method(:generate_vitals_html) { html }
+      validation.test_validate_html_via_w3c
+    end
+  end
 
   def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', award: 14, version: '0.0.1')
     saxon = File.join(__dir__, '../../target/saxon.jar')
