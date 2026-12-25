@@ -21,6 +21,26 @@ class TestAddBylawsHtml < Minitest::Test
     assert_includes(html(fb), '<strong>10</strong>')
   end
 
+  def test_reordering_independent_policies_preserves_the_original_bylaws
+    fb = Factbase.new
+    rewards = { 'issue_bonus' => 10, 'review_bonus' => 20 }
+    [rewards.to_a, rewards.to_a.reverse].each_with_index do |entries, run|
+      fb.query('(eq what "pmp")').delete!
+      entries.each do |name, points|
+        policy = fb.insert
+        policy.what = 'pmp'
+        policy.area = 'hr'
+        policy.public_send("#{name}=", "(award (give #{points} '#{name}'))")
+      end
+      counted = Factbase::Tallied.new(fb)
+      load_it('add-bylaws-html', counted, 'job_id' => run + 1)
+      assert_predicate(counted.churn, :zero?, counted.churn.to_s) if run.positive?
+      assert_equal(1, fb.query('(eq what "bylaws")').each.first._job)
+      assert_includes(html(fb), '<strong>10</strong>')
+      assert_includes(html(fb), '<strong>20</strong>')
+    end
+  end
+
   def test_keeps_the_bylaws_when_there_is_nothing_to_build
     fb = Factbase.new
     with_formula(fb)
