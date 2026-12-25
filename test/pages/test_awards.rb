@@ -612,6 +612,18 @@ class TestAwards < Minitest::Test
     assert_equal('25', xml.xpath('/r/td').text.strip, xml)
   end
 
+  def test_counts_only_awards_known_by_the_cutoff_in_the_empty_window_message
+    template = "<r><xsl:apply-templates select='/' mode='awards'/></r>"
+    options = { 'today' => '2024-07-05T00:00:00+02:00' }
+    later = '<f><is_human>1</is_human><award>10</award><when>2024-07-04T22:00:01Z</when></f>'
+    old = '<f><is_human>1</is_human><award>7</award><when>2023-01-01T00:00:00Z</when></f>'
+    both = xslt(template, "<fb>#{old}#{later}</fb>", options)
+    assert_includes(both.xpath('//p').text, 'there is 1 award in total', both)
+    future = xslt(template, "<fb>#{later}</fb>", options)
+    assert_includes(future.xpath('//p').text, 'No awards since', future)
+    refute_includes(future.xpath('//p').text, 'in total', future)
+  end
+
   def test_says_one_day_and_one_award_without_a_plural
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",

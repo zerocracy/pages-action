@@ -191,8 +191,8 @@
             <xsl:text>s</xsl:text>
           </xsl:if>
           <xsl:text> before today)</xsl:text>
-          <xsl:if test="/fb/f[award]">
-            <xsl:variable name="total" select="count(/fb/f[award])"/>
+          <xsl:variable name="total" select="count(/fb/f[award and z:when(when) &lt;= xs:dateTime($today)])"/>
+          <xsl:if test="$total &gt; 0">
             <xsl:text>, while there </xsl:text>
             <xsl:value-of select="if ($total = 1) then 'is 1 award' else concat('are ', $total, ' awards')"/>
             <xsl:text> in total</xsl:text>
