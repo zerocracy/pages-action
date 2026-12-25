@@ -54,6 +54,30 @@ class TestLatestAssessment < Minitest::Test
     assert_equal(2, summaries.first.total, fb.to_json)
   end
 
+  def test_withdrawing_an_assessment_changes_both_the_summary_and_its_count
+    fb = Factbase.new
+    sources =
+      %w[original interim retracted].each_with_index.map do |text, index|
+        source = fb.insert
+        source.what = 'assessment'
+        source.text = text
+        source.when = Time.utc(2024, 7, index + 1)
+        source
+      end
+    options = { 'today' => '2024-07-06T00:00:00Z' }
+    summary = fb.query('(eq what "latest-assessment")')
+    load_it('latest-assessment', fb, options)
+    assert_equal([['retracted', 3]], summary.each.map { |s| [s.text, s.total] })
+    sources.last.tombstone = Time.utc(2024, 7, 4)
+    sources[1].stale = 'yes'
+    load_it('latest-assessment', fb, options)
+    assert_equal([['original', 1]], summary.each.map { |s| [s.text, s.total] })
+    sources.first.stale = 'yes'
+    load_it('latest-assessment', fb, options)
+    assert_empty(summary.each.to_a)
+    assert_equal(3, fb.query('(eq what "assessment")').each.count)
+  end
+
   def test_removes_a_stale_summary_when_no_assessments_remain
     fb = Factbase.new
     stale = fb.insert
