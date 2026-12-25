@@ -14,7 +14,7 @@ Fbe.fb.query('(and (eq what "pmp") (eq area "hr"))').each do |f|
   end
 end
 htmls = []
-props.each do |prop, q|
+props.sort.each do |prop, q|
   next unless q.is_a?(String)
   next unless q.match?(/\A\s*\(\s*award\b/)
   md =
