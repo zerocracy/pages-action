@@ -15,6 +15,20 @@ class TestWhen < Minitest::Test
     assert_equal('2026-07-20', xml.xpath('/r').text, xml)
   end
 
+  def test_compares_imported_iso_offsets_with_the_native_utc_timestamp
+    xml = xslt(
+      '<r><xsl:for-each select="/fb/f"><d><xsl:value-of select="adjust-dateTime-to-timezone(' \
+      "z:when(when), xs:dayTimeDuration('PT0S'))\"/></d></xsl:for-each></r>",
+      '<fb>' \
+      '<f><when><v>2024-06-03T00:00:00Z</v><v>2024-06-03T03:30:00+0530</v></when></f>' \
+      '<f><when>2024-06-02T18:30:00-0330</when></f>' \
+      '<f><when>2024-06-03T01:00:00+03</when></f>' \
+      '<f><when>2024-06-02T22:00:00z</when></f>' \
+      '</fb>'
+    )
+    assert_equal(['2024-06-02T22:00:00Z'] * 4, xml.xpath('/r/d').map(&:text))
+  end
+
   def test_dates_the_assessment_without_a_timezone
     xml = xslt(
       "<xsl:apply-templates select='/' mode='assessment'/>",
