@@ -44,6 +44,38 @@ class TestRepositories < Minitest::Test
     assert_equal('foo/bar [ 2 stars · 7 forks · 4 open issues and pull requests ]', xml.xpath('//li').text.strip)
   end
 
+  def test_keeps_the_latest_cached_snapshot_of_a_renamed_repository
+    previous = '<f><what>repo-details</what><repository>42</repository><repository_name>org/old</repository_name>' \
+               '<stars>90</stars><_time>2024-06-04T09:00:00+02:00</_time></f>'
+    current = '<f><what>repo-details</what><repository>42</repository><repository_name>org/new</repository_name>' \
+              '<where>github</where><stars>6</stars><_time>2024-06-04T08:00:00Z</_time></f>'
+    other = '<f><what>repo-details</what><repository>43</repository><repository_name>org/other</repository_name></f>'
+    [previous + current, current + previous].each do |pair|
+      xml = xslt("<r><xsl:apply-templates select='/' mode='repositories'/></r>", "<fb>#{pair}#{other}</fb>")
+      assert_equal(%w[org/new org/other], xml.xpath('//li/a').map(&:text), xml)
+      assert_equal('org/new [ 6 stars ]', xml.at_xpath('//li').text.strip)
+    end
+  end
+
+  def test_scopes_cached_numbers_to_the_provider_and_orders_snapshots_without_a_capture_time
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='repositories'/></r>",
+      <<~XML
+        <fb>
+          <f><what>repo-details</what><repository>42</repository><repository_name>org/first</repository_name>
+            <updated_at>2024-06-01T00:00:00Z</updated_at><_id>21</_id></f>
+          <f><what>repo-details</what><repository>42</repository><repository_name>org/recent</repository_name>
+            <updated_at>2024-06-03T00:00:00Z</updated_at><_id>12</_id></f>
+          <f><what>repo-details</what><repository>42</repository><repository_name>org/second</repository_name>
+            <updated_at>2024-06-03T00:00:00Z</updated_at><_id>8</_id></f>
+          <f><what>repo-details</what><repository>42</repository><repository_name>mirror/project</repository_name>
+            <where>gitlab</where><_time>2024-06-12T00:00:00Z</_time></f>
+        </fb>
+      XML
+    )
+    assert_equal(['org/recent'], xml.xpath('//li/a[starts-with(.,"org/")]').map(&:text))
+  end
+
   def test_sorts_repositories_ignoring_case
     names = %w[yegor256/factbase zerocracy/Zerocracy.github.io zerocracy/baza Yegor256/Tacit]
     facts = names.map { |n| "<f><what>repo-details</what><repository_name>#{n}</repository_name></f>" }.join
