@@ -9,6 +9,58 @@ require 'time'
 require_relative '../test__helper'
 
 class TestNormalizeMetrics < Minitest::Test
+  def test_normalizes_writable_facts_against_an_imported_history
+    dates = %w[2026-01-02T00:00:00+01:00 2026-01-02T00:00:00+0100 2026-01-02T00:00:00+01 2026-01-01T23:00:00z]
+    %w[quantity-of-deliverables quality-of-service].product(dates).each do |what, stamp|
+      fb = Factbase.new
+      later = fb.insert
+      later.what = what
+      later.when = Time.utc(2026, 1, 1, 23, 30)
+      later.total_issues = 15
+      earlier = fb.insert
+      earlier.what = what
+      earlier.when = stamp
+      earlier.total_issues = 10
+      load_it('normalize-metrics', fb)
+      assert_equal([0.5], later['n_total_issues'])
+      assert_nil(earlier['n_total_issues'])
+      assert_equal(stamp, earlier.when)
+    end
+  end
+
+  def test_reads_a_quoted_metric_timestamp_without_a_zone_as_utc
+    %w[2026-03-01T00:00:00 2026-03-01].each do |stamp|
+      fb = Factbase.new
+      early = fb.insert
+      early.what = 'quantity-of-deliverables'
+      early.when = stamp
+      early.total_issues = 20
+      late = fb.insert
+      late.what = 'quantity-of-deliverables'
+      late.when = Time.utc(2026, 3, 1, 0, 1)
+      late.total_issues = 16
+      load_it('normalize-metrics', fb)
+      assert_in_delta(-0.2, late.n_total_issues, 0.0001)
+    end
+  end
+
+  def test_uses_the_earliest_of_several_timestamps_without_writing_back_to_the_source
+    fb = Factbase.new
+    earlier = fb.insert
+    earlier.what = 'quality-of-service'
+    earlier.when = Time.utc(2026, 2, 3)
+    earlier.when = Time.utc(2026, 2, 1)
+    earlier.average_build_time = 20
+    later = fb.insert
+    later.what = 'quality-of-service'
+    later.when = Time.utc(2026, 2, 2)
+    later.average_build_time = 10
+    load_it('normalize-metrics', fb)
+    assert_nil(earlier['n_average_build_time'])
+    assert_equal([-0.5], later['n_average_build_time'])
+    assert_equal([Time.utc(2026, 2, 3), Time.utc(2026, 2, 1)], earlier['when'])
+  end
+
   def test_recomputes_when_an_earlier_sample_arrives
     fb = Factbase.new
     later = fb.insert

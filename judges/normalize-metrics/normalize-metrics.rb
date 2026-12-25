@@ -6,6 +6,14 @@
 require 'fbe/delete'
 require 'fbe/fb'
 require 'fbe/overwrite'
+require 'time'
+
+def instant(stamp)
+  return stamp if stamp.is_a?(Time)
+  raise(ArgumentError, 'Metric date must be a time or an ISO timestamp') unless stamp.is_a?(String)
+  stamp = "#{stamp}T00:00:00" if stamp.match?(/\A\d{4}-\d{2}-\d{2}\z/)
+  Time.iso8601(stamp.match?(/(?:Z|[+-]\d{2}(?::?\d{2})?)\z/i) ? stamp : "#{stamp}Z").utc
+end
 
 def finite?(value)
   value.is_a?(Numeric) && (!value.is_a?(Float) || value.finite?)
@@ -30,7 +38,7 @@ end
 
 %w[quantity-of-deliverables quality-of-service].each do |qo|
   facts = Fbe.fb.query("(and (eq what '#{qo}') (exists when))").each.to_a
-  facts.sort_by! { |f| f['when'].min }
+  facts.sort_by! { |f| f['when'].map { |stamp| instant(stamp) }.min }
   start = {}
   facts.each do |f|
     fresh = {}
@@ -43,6 +51,7 @@ end
       next unless ratio.finite?
       fresh["n_#{prop}"] = ratio
     end
+    next unless f['when'].one? && f.when.is_a?(Time)
     obsolete =
       f.all_properties.select do |prop|
         prop.start_with?('n_some_') && !fresh.key?(prop) && !f["average_#{prop.delete_prefix('n_some_')}"].nil?
