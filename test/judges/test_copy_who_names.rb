@@ -7,6 +7,29 @@ require 'factbase'
 require_relative '../test__helper'
 
 class TestCopyWhoNames < Minitest::Test
+  def test_matches_an_imported_account_number_without_matching_its_prefix
+    fb = Factbase.new
+    { 42 => 'former', '42' => 'current', '42-x' => 'unrelated' }.each_with_index do |(number, login), index|
+      identity = fb.insert
+      identity.what = 'who-has-name'
+      identity.who = number
+      identity.name = login
+      identity.when = Time.utc(2024, 6, index + 1)
+    end
+    recipients =
+      [42, '42', 43].map do |number|
+        fact = fb.insert
+        fact.what = 'reconciliation'
+        fact.when = Time.utc(2024, 6, 4)
+        fact.who = number
+        fact
+      end
+    load_it('copy-who-names', fb)
+    assert_equal(['current'], recipients.first['who_name'], fb.to_json)
+    assert_nil(recipients[1]['who_name'], fb.to_json)
+    assert_nil(recipients.last['who_name'], fb.to_json)
+  end
+
   def test_uses_the_first_nonblank_value_of_an_identity_name
     fb = Factbase.new
     identity = fb.insert
