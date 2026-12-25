@@ -314,6 +314,7 @@
               <xsl:otherwise>
                 <xsl:for-each select="current-group()/who_name[normalize-space(.) != '']">
                   <xsl:sort select="z:when(../when)" order="ascending"/>
+                  <xsl:sort select="string(.)" order="ascending"/>
                   <xsl:if test="position() = last()">
                     <xsl:value-of select="."/>
                   </xsl:if>

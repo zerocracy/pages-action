@@ -1011,6 +1011,23 @@ class TestAwards < Minitest::Test
     assert_equal('lazy', img['loading'], xml)
   end
 
+  def test_uses_the_identity_tie_breaker_when_only_awards_record_the_login
+    recorded = [%w[alice 2024-06-01T00:00:00Z], %w[bob 2024-05-31T22:00:00-02:00], %w[zoe 2024-05-31T23:59:59Z]]
+    facts =
+      recorded.map do |login, time|
+        "<f><who>42</who><who_name>#{login}</who_name><when>#{time}</when>" \
+          '<is_human>1</is_human><award>5</award></f>'
+      end
+    [facts, facts.reverse].each do |order|
+      xml = xslt(
+        "<r><xsl:apply-templates select='/' mode='awards'/></r>", "<fb>#{order.join}</fb>",
+        'today' => '2024-06-02T00:00:00Z'
+      )
+      assert_equal(['https://github.com/bob'], xml.xpath('//tbody/tr/td/span/a/@href').map(&:text))
+      assert_equal('@bob', xml.at_xpath('//td[@class="avatar"]//img')['alt'])
+    end
+  end
+
   def test_shows_the_newest_login_when_awards_are_stored_out_of_order
     facts = [%w[new-login 2024-06-01], %w[old-login 2024-05-30]].map do |login, date|
       "<f><who>42</who><who_name>#{login}</who_name><award>5</award>" \
