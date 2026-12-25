@@ -23,6 +23,21 @@ class TestCopyWhoNames < Minitest::Test
     assert_equal(['alice'], award['who_name'], fb.to_json)
   end
 
+  def test_copies_the_login_without_the_padding_of_an_imported_identity
+    fb = Factbase.new
+    identity = fb.insert
+    identity.what = 'who-has-name'
+    identity.who = 42
+    identity.name = "  alice-b \t"
+    payout = fb.insert
+    payout.what = 'reconciliation'
+    payout.who = 42
+    payout.when = Time.utc(2024, 6, 1)
+    load_it('copy-who-names', fb)
+    assert_equal(['alice-b'], payout['who_name'])
+    assert_equal("  alice-b \t", identity.name)
+  end
+
   def test_copies_the_name_to_a_fact_of_the_same_person
     fb = Factbase.new
     n = fb.insert

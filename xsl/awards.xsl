@@ -6,7 +6,8 @@
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:z="https://www.zerocracy.com" version="2.0" exclude-result-prefixes="xs z">
   <xsl:function name="z:identity-login" as="xs:string">
     <xsl:param name="identity" as="element(f)"/>
-    <xsl:sequence select="string(($identity/name/v | $identity/name[not(v)])[normalize-space(.) != ''][1])"/>
+    <xsl:variable name="login" select="($identity/name/v | $identity/name[not(v)])[normalize-space(.) != ''][1]"/>
+    <xsl:sequence select="replace(string($login), '^\s+|\s+$', '')"/>
   </xsl:function>
   <xsl:variable name="days" select="z:pmp('hr', 'days_of_running_balance', '28')"/>
   <xsl:variable name="weeks" select="xs:integer(ceiling(xs:float($days) div 7))"/>
