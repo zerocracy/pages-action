@@ -15,7 +15,8 @@ File.open(path, mode) do |lock|
     next unless File.file?(html) && File.file?(File.join(output, "#{other}-badge.svg"))
     abort("Cannot publish #{name.inspect}: #{html} belongs to #{other.inspect}. Use a separate output directory.")
   end
-  files = Dir.glob('*', base: staging).select { |file| File.file?(File.join(staging, file)) }
+  reports = %w[.html -vitals.html -badge.svg .xml .json .yaml].map { |suffix| "#{name}#{suffix}" }
+  files = reports.select { |file| File.file?(File.join(staging, file)) }
   blocked = files.find { |file| File.directory?(File.join(output, file)) }
   abort("Cannot replace a directory with a generated file: #{File.join(output, blocked)}") if blocked
   files.each { |file| File.rename(File.join(staging, file), File.join(output, file)) }
