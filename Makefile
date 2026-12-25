@@ -12,6 +12,7 @@ SOURCES = $(foreach dir,$(wildcard judges lib),$(shell find $(dir) -type f -name
 YAMLS = $(wildcard tests/*.yml)
 FBS = $(subst tests/,target/fb/,${YAMLS:.yml=.fb})
 HTMLS = $(subst fb/,html/,${FBS:.fb=.html})
+VITALS = $(HTMLS:.html=-vitals.html)
 XSLS = $(subst xsl/,target/xsl/,$(wildcard xsl/*.xsl))
 JUDGES = bundle exec judges
 DIRS = target target/html target/fb target/xsl target/css target/js
@@ -51,7 +52,10 @@ target/output/%: target/fb/%.fb entry.sh html-minifier-config.json Makefile $(XS
 	export INPUT_OUTPUT=target/output/$${fb}
 	./entry.sh
 
-$(HTMLS:.html=-vitals.html): target/html/%-vitals.html: target/output/% | target/html
+# An explicit Vitals target otherwise shadows the validation rule for the other fixture.
+.PHONY: $(filter $(HTMLS),$(VITALS))
+$(VITALS): target/html/%-vitals.html: target/output/% | target/html
+	$(if $(filter $@,$(HTMLS)),$(error tests/$*-vitals.yml and tests/$*.yml both produce $@))
 	cp "$</$(@F)" "$@"
 
 $(HTMLS:.html=-badge.svg): target/html/%-badge.svg: target/output/% | target/html
