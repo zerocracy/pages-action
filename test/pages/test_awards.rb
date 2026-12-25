@@ -24,6 +24,19 @@ class TestAwards < Minitest::Test
     assert_equal('@alice', link.at_xpath('img')['alt'], xml)
   end
 
+  def test_an_imported_identity_with_padding_links_to_the_contributors_profile_and_avatar
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      '<fb><f><what>who-has-name</what><who>42</who><name>  alice-b &#x9;</name></f>' \
+      '<f><who>42</who><award>5</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f></fb>',
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    avatar = xml.at_xpath('//td[@class="avatar"]/a/img')
+    assert_equal('https://github.com/alice-b.png?size=64', avatar['src'])
+    assert_equal('@alice-b', avatar['alt'])
+    assert_equal('https://github.com/alice-b', xml.at_xpath('//td/span/a')['href'])
+  end
+
   def test_keeps_the_known_login_when_a_newer_identity_has_no_name
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
