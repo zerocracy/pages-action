@@ -291,7 +291,7 @@
         </tr>
       </thead>
       <tbody>
-        <xsl:for-each-group select="$facts | $fb/f[what='reconciliation']" group-by="if (who) then concat('id:', string(who)) else concat('name:', string(who_name))">
+        <xsl:for-each-group select="$facts | $fb/f[what='reconciliation']" group-by="if (who) then concat('id:', string(who)) else if (who_name) then concat('name:', string(who_name)) else 'unassigned'">
           <xsl:sort select="sum(current-group()/award)" data-type="number" order="descending"/>
           <xsl:variable name="key" select="current-grouping-key()"/>
           <xsl:variable name="id" select="if (starts-with($key, 'id:')) then substring-after($key, 'id:') else ''"/>
@@ -321,10 +321,12 @@
               </xsl:otherwise>
             </xsl:choose>
           </xsl:variable>
-          <xsl:if test="count($facts[(if ($id != '') then who=$id else (not(who) and who_name=$name))]) &gt; 0 or z:payable($id, string($name)) != 0">
+          <xsl:variable name="awards" select="current-group() intersect $facts"/>
+          <xsl:if test="$awards or ($key != 'unassigned' and z:payable($id, string($name)) != 0)">
             <xsl:call-template name="programmer">
               <xsl:with-param name="id" select="$id"/>
               <xsl:with-param name="name" select="$name"/>
+              <xsl:with-param name="awards" select="$awards"/>
             </xsl:call-template>
           </xsl:if>
         </xsl:for-each-group>
@@ -374,6 +376,8 @@
   <xsl:template name="programmer">
     <xsl:param name="id"/>
     <xsl:param name="name"/>
+    <xsl:param name="awards" as="element(f)*" select="$facts[(if ($id != '') then who=$id else (not(who) and who_name=$name))]"/>
+    <xsl:variable name="unassigned" select="exists($awards[not(who or who_name)])"/>
     <xsl:variable name="details" select="concat('details-', generate-id(.))"/>
     <tr>
       <td class="avatar" title="{$id}">
@@ -397,12 +401,12 @@
               <xsl:value-of select="$id"/>
             </xsl:when>
             <xsl:otherwise>
-              <xsl:text>Unknown contributor</xsl:text>
+              <xsl:value-of select="if ($unassigned) then 'Unattributed awards' else 'Unknown contributor'"/>
             </xsl:otherwise>
           </xsl:choose>
         </span>
         <xsl:text> (</xsl:text>
-        <xsl:variable name="c" select="count($facts[(if ($id != '') then who=$id else (not(who) and who_name=$name))]/award)"/>
+        <xsl:variable name="c" select="count($awards/award)"/>
         <a href="#" aria-expanded="false" onclick="$('.{$details}').toggle(); this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true'); return false;">
           <xsl:value-of select="$c"/>
           <xsl:text> award</xsl:text>
@@ -414,14 +418,23 @@
       </td>
       <xsl:for-each select="1 to $weeks">
         <xsl:variable name="week" select="."/>
-        <xsl:copy-of select="z:td-award(xs:integer(sum($facts[(if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:in-week(z:when(when), $week)]/award)))"/>
+        <xsl:copy-of select="z:td-award(xs:integer(sum($awards[z:in-week(z:when(when), $week)]/award)))"/>
       </xsl:for-each>
-      <xsl:copy-of select="z:td-award(xs:integer(sum($facts[(if ($id != '') then who=$id else (not(who) and who_name=$name))]/award)))"/>
+      <xsl:copy-of select="z:td-award(xs:integer(sum($awards/award)))"/>
       <xsl:if test="$fb/f[what='reconciliation']">
-        <xsl:copy-of select="z:payables($id, $name)"/>
+        <xsl:choose>
+          <xsl:when test="$unassigned">
+            <td>
+              <xsl:text> </xsl:text>
+            </td>
+          </xsl:when>
+          <xsl:otherwise>
+            <xsl:copy-of select="z:payables($id, $name)"/>
+          </xsl:otherwise>
+        </xsl:choose>
       </xsl:if>
     </tr>
-    <xsl:if test="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and who_name=$name))]">
+    <xsl:if test="not($unassigned) and $fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and who_name=$name))]">
       <tr class="sub tablesorter-childRow p-table p_{$name} {$details}" style="display: none;">
         <td>
           <!-- Avatar -->
@@ -481,7 +494,7 @@
         </td>
       </tr>
     </xsl:if>
-    <xsl:for-each select="$facts[(if ($id != '') then who=$id else (not(who) and who_name=$name))]">
+    <xsl:for-each select="$awards">
       <xsl:sort select="z:when(when)"/>
       <xsl:variable name="fact" select="."/>
       <tr class="sub tablesorter-childRow p-table p_{$name} {$details}" style="display: none;">
