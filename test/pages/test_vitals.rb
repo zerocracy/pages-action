@@ -11,10 +11,9 @@ require_relative '../test__helper'
 
 class TestVitals < Minitest::Test
   def test_validate_html_via_w3c
-    WebMock.enable_net_connect!
-    skip('not online') unless online?
-    html = generate_vitals_html
-    begin
+    WebMock.enable_net_connect! do
+      skip('not online') unless online?
+      html = generate_vitals_html
       v = W3CValidators::NuValidator.new.validate_text(html)
       errors = v.errors.map { |e| "  Line #{e.line}: #{e.message.strip}" }.join("\n")
       assert_empty(v.errors, "W3C validation errors:\n#{errors}\n\nHTML:\n#{html}")
@@ -23,6 +22,16 @@ class TestVitals < Minitest::Test
            W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
            OpenSSL::SSL::SSLError
       skip('W3C validator unavailable')
+    end
+  end
+
+  def test_skipping_the_validator_preserves_the_network_policy_for_the_next_test
+    WebMock.disable_net_connect!(allow_localhost: true) do
+      validation = self.class.new('test_validate_html_via_w3c')
+      validation.define_singleton_method(:online?) { false }
+      assert_predicate(validation.run, :skipped?)
+      refute(WebMock.net_connect_allowed?('https://api.github.com'))
+      assert(WebMock.net_connect_allowed?('http://localhost'))
     end
   end
 
