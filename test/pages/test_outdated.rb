@@ -21,7 +21,9 @@ class TestOutdated < Minitest::Test
       '};',
       'const elements = [',
       "  { datetime: '2026-10-02T12:00:00Z', text: 'first timestamp' },",
-      "  { datetime: '2026-10-04T11:00:00Z', text: 'second timestamp' }",
+      "  { datetime: '2026-10-04T11:00:00Z', text: 'second timestamp' },",
+      "  { datetime: '2026-10-04T11:00:00.000', text: 'cached update' },",
+      "  { datetime: '2026-10-04T12:00:00+01:00', text: 'explicit local offset' }",
       '];',
       'global.$ = (arg) => {',
       "  if (typeof arg === 'function') { return; }",
@@ -41,9 +43,11 @@ class TestOutdated < Minitest::Test
       'updateTimeDisplay();',
       'process.stdout.write(JSON.stringify([elements.map(element => element.text), writes]));'
     ].join("\n")
-    out, status = Open3.capture2({ 'TZ' => 'UTC' }, 'node', '-e', script)
-    assert_predicate(status, :success?, out)
-    assert_equal([['2 days ago', 'one hour ago'], 2], JSON.parse(out))
+    %w[UTC America/Los_Angeles Asia/Tokyo].each do |zone|
+      out, status = Open3.capture2({ 'TZ' => zone }, 'node', '-e', script)
+      assert_predicate(status, :success?, out)
+      assert_equal([['2 days ago', 'one hour ago', 'one hour ago', 'one hour ago'], 4], JSON.parse(out), zone)
+    end
   end
 
   def test_counts_a_month_that_ends_on_the_last_day_of_a_shorter_month
