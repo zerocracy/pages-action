@@ -62,6 +62,18 @@ class TestAddBylawsHtml < Minitest::Test
     end
   end
 
+  def test_a_markdown_image_keeps_the_bylaws_well_formed_in_the_report
+    fb = Factbase.new
+    rule = fb.insert
+    rule.what = 'pmp'
+    rule.area = 'hr'
+    rule.hr_bonus = '(award (explain "See ![scale](https://example.org/scale.png)") (give 10 "for reviews"))'
+    load_it('add-bylaws-html', fb)
+    xml = Nokogiri::XML("<columns>#{html(fb)}</columns>", &:strict)
+    assert_equal('https://example.org/scale.png', xml.at_xpath('/columns/p/img[@alt="scale"]')['src'])
+    assert_equal('10', xml.at_xpath('/columns/p/strong').text)
+  end
+
   def test_skips_a_formula_that_cannot_be_rendered
     fb = Factbase.new
     with_formula(fb)
