@@ -18,6 +18,9 @@ class TestInstallPrefix < Minitest::Test
       fixture = File.join(parent, 'fixture')
       bin = File.join(parent, 'bin')
       [checkout, fixture, bin].each { |dir| FileUtils.mkdir_p(dir) }
+      checker = File.join(parent, 'checker')
+      FileUtils.mkdir_p(checker)
+      File.write(File.join(checker, 'package.json'), { name: 'vnu-jar', version: '1.0.0' }.to_json)
       package = 'pages-lint-fixture'
       File.write(File.join(parent, 'package.json'), { name: 'host-project', private: true }.to_json)
       File.write(File.join(fixture, 'package.json'), { name: package, version: '1.0.0' }.to_json)
@@ -28,6 +31,7 @@ class TestInstallPrefix < Minitest::Test
           case "$arg" in
             -g) exit 0 ;;
             @eslint/js@*) args+=("file:${FIXTURE}") ;;
+            vnu-jar@*) args+=("file:#{checker}") ;;
             *) args+=("$arg") ;;
           esac
         done
@@ -39,6 +43,8 @@ class TestInstallPrefix < Minitest::Test
       assert_predicate(status, :success?, "#{out}\n#{err}")
       assert_path_exists(File.join(checkout, 'node_modules', package, 'package.json'))
       refute_path_exists(File.join(parent, 'node_modules', package))
+      assert_path_exists(File.join(checkout, 'node_modules', 'vnu-jar', 'package.json'))
+      refute_path_exists(File.join(parent, 'node_modules', 'vnu-jar'))
     end
   end
 

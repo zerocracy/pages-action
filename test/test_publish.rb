@@ -25,6 +25,22 @@ class TestPublish < Minitest::Test
     end
   end
 
+  def test_checks_ownership_in_a_sticky_output_directory_before_publishing
+    skip('Sticky directories require POSIX file permissions') if File::ALT_SEPARATOR
+    Dir.mktmpdir do |output|
+      File.chmod(0o1700, output)
+      File.write(File.join(output, 'foo.xml'), 'previous')
+      publisher = 'def Process.euid = Process.uid + 1; load ARGV.shift'
+      message, status = publish(output, 'foo', 'updated', '-e', publisher)
+      refute_predicate(status, :success?, message)
+      assert_includes(message, File.join(output, 'foo.xml'))
+      assert_equal({ 'foo.xml' => 'previous' }, files(output))
+      message, status = publish(output, 'foo', 'updated')
+      assert_predicate(status, :success?, message)
+      assert_equal('updated', File.read(File.join(output, 'foo.xml')))
+    end
+  end
+
   def test_checks_for_directories_before_replacing_existing_files
     Dir.mktmpdir do |output|
       html = File.join(output, 'foo.html')
@@ -40,12 +56,12 @@ class TestPublish < Minitest::Test
 
   private
 
-  def publish(output, name, content)
+  def publish(output, name, content, *options)
     Dir.mktmpdir do |staging|
       %w[.html -vitals.html -badge.svg .xml .json .yaml].each do |suffix|
         File.write(File.join(staging, "#{name}#{suffix}"), content)
       end
-      Open3.capture2e(RbConfig.ruby, File.expand_path('../makes/publish.rb', __dir__), staging, output, name)
+      Open3.capture2e(RbConfig.ruby, *options, File.expand_path('../makes/publish.rb', __dir__), staging, output, name)
     end
   end
 
