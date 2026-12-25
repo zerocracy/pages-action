@@ -37,6 +37,11 @@
     <xsl:variable name="sunday" select="$monday + xs:dayTimeDuration('P7D')"/>
     <xsl:value-of select="$when &gt;= $monday and $when &lt; $sunday"/>
   </xsl:function>
+  <xsl:function name="z:since" as="xs:dateTime?">
+    <xsl:param name="property" as="element()*"/>
+    <xsl:variable name="stamp" select="xs:dateTime(z:value($property))"/>
+    <xsl:sequence select="if (exists(timezone-from-dateTime($stamp))) then $stamp else adjust-dateTime-to-timezone($stamp, xs:dayTimeDuration('PT0S'))"/>
+  </xsl:function>
   <xsl:function name="z:payable" as="xs:integer">
     <xsl:param name="name" as="xs:string"/>
     <xsl:sequence select="z:payable('', $name)"/>
@@ -52,7 +57,7 @@
     <xsl:variable name="recs" select="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="latest" select="max(for $reconciliation in $recs return z:when($reconciliation/when))"/>
     <xsl:variable name="rec" select="$recs[z:when(when) = $latest][1]"/>
-    <xsl:sequence select="if ($rec) then xs:integer(sum($fb/f[award and is_human = 1 and (if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:when(when) &gt; xs:dateTime(z:value($rec/since))]/award)) - xs:integer(z:value($rec/awarded)) + xs:integer(z:value($rec/balance)) else 0"/>
+    <xsl:sequence select="if ($rec) then xs:integer(sum($fb/f[award and is_human = 1 and (if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:when(when) &gt; z:since($rec/since)]/award)) - xs:integer(z:value($rec/awarded)) + xs:integer(z:value($rec/balance)) else 0"/>
   </xsl:function>
   <xsl:function name="z:payables">
     <xsl:param name="name" as="xs:string"/>
@@ -93,7 +98,7 @@
           </xsl:if>
         </xsl:for-each>
         <td class="right ff">
-          <xsl:variable name="accumulated" select="xs:integer(sum($fb/f[award and is_human = 1 and (if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:when(when) &gt; xs:dateTime(z:value($rec/since))]/award))"/>
+          <xsl:variable name="accumulated" select="xs:integer(sum($fb/f[award and is_human = 1 and (if ($id != '') then who=$id else (not(who) and who_name=$name)) and z:when(when) &gt; z:since($rec/since)]/award))"/>
           <xsl:variable name="delta" select="$accumulated - xs:integer(z:value($rec/awarded))"/>
           <xsl:variable name="payable" select="$accumulated - xs:integer(z:value($rec/awarded)) + xs:integer(z:value($rec/balance))"/>
           <xsl:attribute name="title">
@@ -104,7 +109,7 @@
             <xsl:text>, making the amount payable equal to </xsl:text>
             <xsl:value-of select="z:value($rec/balance)"/>
             <xsl:text>; since </xsl:text>
-            <xsl:value-of select="z:day(xs:date(xs:dateTime(z:value($rec/since))))"/>
+            <xsl:value-of select="z:day(xs:date(z:since($rec/since)))"/>
             <xsl:text> you've accumulated </xsl:text>
             <xsl:value-of select="$delta"/>
             <xsl:text> points (</xsl:text>
@@ -446,7 +451,7 @@
                       <xsl:choose>
                         <xsl:when test="since">
                           <xsl:text>Since </xsl:text>
-                          <xsl:value-of select="z:day(xs:date(xs:dateTime(z:value(since))))"/>
+                          <xsl:value-of select="z:day(xs:date(z:since(since)))"/>
                           <xsl:text> you've accumulated </xsl:text>
                         </xsl:when>
                         <xsl:otherwise>

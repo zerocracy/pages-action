@@ -585,6 +585,32 @@ class TestAwards < Minitest::Test
     assert_empty(xml.xpath("//a[starts-with(@href, 'javascript:')]"), xml)
   end
 
+  def test_payable_uses_the_same_reconciliation_boundary_in_every_renderer_zone
+    previous = ENV.fetch('JAVA_TOOL_OPTIONS', nil)
+    cutoffs = { '2024-06-03T00:00:00' => '12', '2024-06-03T01:00:00+03:00' => '24' }
+    %w[GMT-05:00 GMT+09:00].each do |zone|
+      ENV['JAVA_TOOL_OPTIONS'] = "#{previous} -Duser.timezone=#{zone}"
+      cutoffs.each do |stamp, expected|
+        xml = xslt(
+          %q(<r><xsl:value-of select="z:payable('alice')"/><xsl:copy-of select="z:payables('alice')"/></r>),
+          <<~XML,
+            <fb>
+              <f><what>reconciliation</what><who_name>alice</who_name><when>2024-06-03T00:10:00Z</when>
+                <since>#{stamp}</since><balance>5</balance><payout>0</payout><awarded>0</awarded></f>
+              <f><who_name>alice</who_name><is_human>1</is_human><award>12</award><when>2024-06-02T23:30:00Z</when></f>
+              <f><who_name>alice</who_name><is_human>1</is_human><award>7</award><when>2024-06-03T01:30:00Z</when></f>
+            </fb>
+          XML
+          'today' => '2024-06-05T00:00:00Z'
+        )
+        assert_equal(expected, xml.xpath('/r/text()').text.strip, zone)
+        assert_equal(expected, xml.at_xpath('/r/td').text.strip, zone)
+      end
+    end
+  ensure
+    ENV['JAVA_TOOL_OPTIONS'] = previous
+  end
+
   def test_payables_accept_multi_valued_since
     xml = xslt(
       "<r><xsl:copy-of select=\"z:payables('dude')\"/></r>",
