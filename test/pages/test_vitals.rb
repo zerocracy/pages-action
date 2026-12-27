@@ -26,9 +26,9 @@ class TestVitals < Minitest::Test
       output, status = Open3.capture2e('java', '-Xss4m', '-jar', jar, '--errors-only', '-', stdin_data: html)
       assert_predicate(status, :success?, output)
     rescue Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
-           SocketError, Net::OpenTimeout, Net::ReadTimeout,
-           W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
-           OpenSSL::SSL::SSLError
+      SocketError, Net::OpenTimeout, Net::ReadTimeout,
+      W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
+      OpenSSL::SSL::SSLError
       skip('W3C validator unavailable')
     end
   end
