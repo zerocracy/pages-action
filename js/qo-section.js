@@ -75,6 +75,14 @@ function qo_render(canvas, data) {
         },
         tooltip: {
           callbacks: {
+            label: function(item) {
+              const value = item.parsed.y;
+              const notation = String(value).includes('e') ? 'scientific' : 'standard';
+              const text = value?.toLocaleString(item.chart.options.locale, {
+                maximumSignificantDigits: 17, notation
+              }) ?? 'No observation';
+              return item.dataset.label ? `${item.dataset.label}: ${text}` : text;
+            },
             title: function(items) {
               if (data.fullDates) {
                 return data.fullDates[items[0].dataIndex];

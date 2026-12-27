@@ -27,12 +27,33 @@ class TestQoSection < Minitest::Test
     table = xml.at_xpath('//details[@id="quality-of-service-lines"]/table')
     refute_nil(table, xml)
     assert_equal('Chart values', table.at_xpath('caption').text)
-    assert_equal(%w[Week Value], table.xpath('thead/tr/th[@scope="col"]').map(&:text))
+    assert_equal(['Week', 'Relative change'], table.xpath('thead/tr/th[@scope="col"]').map(&:text))
     refute_nil(table.at_xpath('tbody'), xml)
     data = xml.at_xpath('//script').text
     assert_includes(data, "fullDates:['5 JUL 2024','8 JUL 2024']")
     assert_includes(data, 'data:[0,null]')
     assert_includes(data, 'data:[2,3]')
+  end
+
+  def test_identifies_relative_changes_only_in_normalized_charts
+    facts = [%w[quality-of-service n_composite], %w[quantity-of-deliverables n_total_issues], %w[earned-value n_cpi]]
+    input =
+      facts.map do |name, metric|
+        "<f><when>2024-07-15T12:00:00Z</when><what>#{name}</what><#{metric}>0.5</#{metric}></f>"
+      end
+    xml = xslt(<<~XSL, "<fb>#{input.join}</fb>", 'today' => '2024-07-16T00:00:00Z')
+      <r><xsl:for-each select="/fb/f"><section><xsl:call-template name="qo-section">
+        <xsl:with-param name="what" select="string(what)"/>
+        <xsl:with-param name="title" select="string(what)"/>
+      </xsl:call-template></section></xsl:for-each></r>
+    XSL
+    qos, qod, eva = xml.xpath('/r/section')
+    [qos, qod].each do |section|
+      assert_includes(section.xpath('p').text, 'first measurement')
+      assert_equal('Relative change', section.at_xpath('.//thead/tr/th[2]').text)
+    end
+    refute_includes(eva.xpath('p').text, 'first measurement')
+    assert_equal('Value', eva.at_xpath('.//thead/tr/th[2]').text)
   end
 
   def test_places_the_line_picker_beside_its_chart

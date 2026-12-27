@@ -217,7 +217,7 @@
         </xsl:if>
       </head>
       <body>
-        <section>
+        <div>
           <header>
             <p>
               <xsl:if test="$logo != ''">
@@ -241,7 +241,7 @@
               </p>
             </xsl:if>
           </header>
-          <article>
+          <article role="main">
             <xsl:apply-templates select="/" mode="awards"/>
             <xsl:apply-templates select="/" mode="assessment"/>
             <xsl:apply-templates select="/" mode="repositories"/>
@@ -268,10 +268,18 @@
             <xsl:if test="$ads and $latest-version != '' and $version != $latest-version">
               <p class="red">
                 <span>
-                  <xsl:text>The page was rendered by the pages-action </xsl:text>
-                  <a href="https://github.com/zerocracy/pages-action/releases/tag/{$version}">
-                    <xsl:value-of select="$version"/>
-                  </a>
+                  <xsl:text>The page was rendered by </xsl:text>
+                  <xsl:choose>
+                    <xsl:when test="$version = '0.0.0'">
+                      <xsl:text>a local build of pages-action (0.0.0)</xsl:text>
+                    </xsl:when>
+                    <xsl:otherwise>
+                      <xsl:text>the pages-action </xsl:text>
+                      <a href="https://github.com/zerocracy/pages-action/releases/tag/{$version}">
+                        <xsl:value-of select="$version"/>
+                      </a>
+                    </xsl:otherwise>
+                  </xsl:choose>
                   <xsl:text>, while the latest version is </xsl:text>
                   <a href="https://github.com/zerocracy/pages-action/releases/tag/{$latest-version}">
                     <xsl:value-of select="$latest-version"/>
@@ -398,7 +406,7 @@
               </xsl:if>
             </p>
           </footer>
-        </section>
+        </div>
       </body>
     </html>
   </xsl:template>
