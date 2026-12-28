@@ -1,0 +1,55 @@
+# frozen_string_literal: true
+
+# SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
+# SPDX-License-Identifier: MIT
+
+require 'open3'
+require 'tmpdir'
+require_relative 'test__helper'
+
+class TestPublish < Minitest::Test
+  def test_preserves_both_kinds_of_html_when_a_second_product_claims_the_same_path
+    %w[foo foo-vitals].permutation.each do |first, second|
+      Dir.mktmpdir do |output|
+        message, status = publish(output, first, 'initial')
+        assert_predicate(status, :success?, message)
+        before = files(output)
+        message, status = publish(output, second, 'different')
+        refute_predicate(status, :success?, message)
+        assert_includes(message, File.join(output, 'foo-vitals.html'))
+        assert_equal(before, files(output))
+        message, status = publish(output, first, 'updated')
+        assert_predicate(status, :success?, message)
+        assert_equal('updated', File.read(File.join(output, 'foo-vitals.html')))
+      end
+    end
+  end
+
+  def test_checks_for_directories_before_replacing_existing_files
+    Dir.mktmpdir do |output|
+      html = File.join(output, 'foo.html')
+      File.write(html, 'previous')
+      Dir.mkdir(File.join(output, 'foo.xml'))
+      message, status = publish(output, 'foo', 'updated')
+      refute_predicate(status, :success?, message)
+      assert_includes(message, 'Cannot replace a directory')
+      assert_equal('previous', File.read(html))
+      assert_equal(%w[foo.html foo.xml], Dir.glob('*', base: output))
+    end
+  end
+
+  private
+
+  def publish(output, name, content)
+    Dir.mktmpdir do |staging|
+      %w[.html -vitals.html -badge.svg .xml .json .yaml].each do |suffix|
+        File.write(File.join(staging, "#{name}#{suffix}"), content)
+      end
+      Open3.capture2e(RbConfig.ruby, File.expand_path('../makes/publish.rb', __dir__), staging, output, name)
+    end
+  end
+
+  def files(output)
+    Dir.children(output).to_h { |name| [name, File.binread(File.join(output, name))] }
+  end
+end
