@@ -323,6 +323,7 @@
               <xsl:otherwise>
                 <xsl:for-each select="current-group()[not(when) or z:when(when) &lt;= xs:dateTime($today)]/who_name[normalize-space(.) != '']">
                   <xsl:sort select="z:when(../when)" order="ascending"/>
+                  <xsl:sort select="string(.)" order="ascending"/>
                   <xsl:if test="position() = last()">
                     <xsl:value-of select="."/>
                   </xsl:if>
