@@ -22,10 +22,10 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: 25
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
-      - uses: ruby/setup-ruby@v1.346.0
+      - uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: 4.0.10
           bundler-cache: true
