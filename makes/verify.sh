@@ -15,3 +15,6 @@ for suffix in -vitals.html -badge.svg .html .xml .json .yaml; do
 done
 
 ruby makes/verify-dumps.rb
+xmllint --xpath '/fb' target/fb/pages/simple.xml > /dev/null
+xmllint --xpath '/*[local-name()="svg" and namespace-uri()="http://www.w3.org/2000/svg"]' \
+    target/fb/pages/simple-badge.svg > /dev/null
