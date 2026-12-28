@@ -149,6 +149,14 @@ class TestAddBylawsHtml < Minitest::Test
     end
   end
 
+  def test_keeps_a_link_with_an_empty_address_as_plain_text
+    ['See [the rules]() here', 'See [the rules](<>) here'].each do |text|
+      rendered = render_explain(text)
+      refute_match(/href=/i, rendered, "A link with an empty address must stay plain text: #{text}\n#{rendered}")
+      assert_includes(rendered, 'the rules', rendered)
+    end
+  end
+
   def test_refuses_unsafe_autolinks_in_bylaws
     [
       '<javascript:alert(1)>',

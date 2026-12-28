@@ -17,7 +17,7 @@ end
 renderer =
   Class.new(Redcarpet::Render::HTML) do
     def link(link, title, content)
-      return unless allowed?(link)
+      return if link.to_s.empty? || !allowed?(link)
       tip = " title=\"#{CGI.escapeHTML(title)}\"" unless title.to_s.empty?
       "<a href=\"#{CGI.escapeHTML(link)}\"#{tip}>#{content}</a>"
     end
