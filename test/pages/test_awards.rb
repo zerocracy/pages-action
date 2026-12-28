@@ -621,6 +621,37 @@ class TestAwards < Minitest::Test
     assert_empty(xml.xpath("//a[starts-with(@href, 'javascript:')]"), xml)
   end
 
+  def test_renders_whole_points_stored_as_floats_in_awards_and_reconciliations
+    xml = xslt(
+      <<~XSL,
+        <r>
+          <amount><xsl:value-of select="z:payable('42', 'alice')"/></amount>
+          <xsl:apply-templates select="/" mode="awards"/>
+        </r>
+      XSL
+      <<~XML,
+        <fb>
+          <f><who>42</who><who_name>alice</who_name><is_human>1</is_human>
+            <when>2024-06-01T00:00:00Z</when><award t="F">5.0</award></f>
+          <f><what>reconciliation</what><who>42</who><when>2024-06-02T00:00:00Z</when>
+            <since>2024-05-31T00:00:00Z</since><awarded t="F">-3.0</awarded>
+            <payout t="F">7.0</payout><balance t="F">4.0</balance></f>
+        </fb>
+      XML
+      'today' => '2024-06-04T00:00:00Z'
+    )
+    assert_equal('12', xml.at_xpath('/r/amount').text)
+    assert_equal('12', xml.at_xpath('//tbody/tr[1]/td[last()]').text.strip)
+    assert_equal('7', xml.at_xpath('//tbody/tr[td[2]="Payouts:"]/td/span').text)
+    assert_equal('+5', xml.at_xpath('//tbody/tr[@class]//span[@class="darkgreen"]').text)
+  end
+
+  def test_does_not_truncate_a_fractional_point_value
+    assert_raises(StandardError) do
+      xslt('<r><xsl:value-of select="z:whole-points(/fb/award)"/></r>', '<fb><award>2.5</award></fb>')
+    end
+  end
+
   def test_payables_accept_multi_valued_since
     xml = xslt(
       "<r><xsl:copy-of select=\"z:payables('dude')\"/></r>",

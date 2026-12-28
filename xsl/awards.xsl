@@ -45,6 +45,11 @@
     <xsl:variable name="sunday" select="$monday + xs:dayTimeDuration('P7D')"/>
     <xsl:value-of select="$when &gt;= $monday and $when &lt; $sunday"/>
   </xsl:function>
+  <xsl:function name="z:whole-points" as="xs:integer?">
+    <xsl:param name="value" as="xs:string?"/>
+    <!-- Keep exact integers and accept their whole-valued Float representation. -->
+    <xsl:sequence select="if (exists($value)) then xs:integer(replace(normalize-space($value), '^([+-]?[0-9]+)\.0+$', '$1')) else ()"/>
+  </xsl:function>
   <xsl:function name="z:payable" as="xs:integer">
     <xsl:param name="name" as="xs:string"/>
     <xsl:sequence select="z:payable('', $name)"/>
@@ -60,7 +65,7 @@
     <xsl:variable name="recs" select="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="latest" select="max(for $reconciliation in $recs return z:when($reconciliation/when))"/>
     <xsl:variable name="rec" select="$recs[z:when(when) = $latest][1]"/>
-    <xsl:sequence select="if ($rec) then xs:integer(sum($fb/f[award and is_human = 1 and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:when(when) &gt; xs:dateTime(z:value($rec/since))]/award)) - xs:integer(z:value($rec/awarded)) + xs:integer(z:value($rec/balance)) else 0"/>
+    <xsl:sequence select="if ($rec) then xs:integer(sum($fb/f[award and is_human = 1 and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:when(when) &gt; xs:dateTime(z:value($rec/since))]/award)) - z:whole-points(z:value($rec/awarded)) + z:whole-points(z:value($rec/balance)) else 0"/>
   </xsl:function>
   <xsl:function name="z:payables">
     <xsl:param name="name" as="xs:string"/>
@@ -103,11 +108,11 @@
         </xsl:for-each>
         <td class="right ff">
           <xsl:variable name="accumulated" select="xs:integer(sum($fb/f[award and is_human = 1 and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:when(when) &gt; xs:dateTime(z:value($rec/since))]/award))"/>
-          <xsl:variable name="delta" select="$accumulated - xs:integer(z:value($rec/awarded))"/>
-          <xsl:variable name="payable" select="$accumulated - xs:integer(z:value($rec/awarded)) + xs:integer(z:value($rec/balance))"/>
+          <xsl:variable name="delta" select="$accumulated - z:whole-points(z:value($rec/awarded))"/>
+          <xsl:variable name="payable" select="$accumulated - z:whole-points(z:value($rec/awarded)) + z:whole-points(z:value($rec/balance))"/>
           <xsl:attribute name="title">
             <xsl:text>The last payout of </xsl:text>
-            <xsl:value-of select="xs:integer(z:value($rec/payout))"/>
+            <xsl:value-of select="z:whole-points(z:value($rec/payout))"/>
             <xsl:text> points has been made on </xsl:text>
             <xsl:value-of select="z:day(xs:date(z:when($rec/when)))"/>
             <xsl:text>, making the amount payable equal to </xsl:text>
@@ -119,7 +124,7 @@
             <xsl:text> points (</xsl:text>
             <xsl:value-of select="$accumulated"/>
             <xsl:text> - </xsl:text>
-            <xsl:value-of select="xs:integer(z:value($rec/awarded))"/>
+            <xsl:value-of select="z:whole-points(z:value($rec/awarded))"/>
             <xsl:text>), that's why the amount payable now is </xsl:text>
             <xsl:value-of select="$payable"/>
           </xsl:attribute>
@@ -462,15 +467,15 @@
                           <xsl:text>You've accumulated </xsl:text>
                         </xsl:otherwise>
                       </xsl:choose>
-                      <xsl:value-of select="xs:integer(z:value(awarded))"/>
+                      <xsl:value-of select="z:whole-points(z:value(awarded))"/>
                       <xsl:text> points, a payout of </xsl:text>
-                      <xsl:value-of select="xs:integer(z:value(payout))"/>
+                      <xsl:value-of select="z:whole-points(z:value(payout))"/>
                       <xsl:text> points has been made on </xsl:text>
                       <xsl:value-of select="z:day(xs:date(z:when(when)))"/>
                       <xsl:text>, making the amount payable equal to </xsl:text>
                       <xsl:value-of select="balance"/>
                     </xsl:attribute>
-                    <xsl:value-of select="xs:integer(z:value(payout))"/>
+                    <xsl:value-of select="z:whole-points(z:value(payout))"/>
                   </span>
                 </xsl:for-each>
               </xsl:when>
@@ -512,12 +517,12 @@
                       <xsl:attribute name="href">
                         <xsl:value-of select="$fact/href"/>
                       </xsl:attribute>
-                      <xsl:copy-of select="z:award($fact/award)"/>
+                      <xsl:copy-of select="z:award(z:whole-points($fact/award))"/>
                     </a>
                   </xsl:when>
                   <xsl:otherwise>
                     <span title="The award hasn't been published yet">
-                      <xsl:copy-of select="z:award($fact/award)"/>
+                      <xsl:copy-of select="z:award(z:whole-points($fact/award))"/>
                     </span>
                   </xsl:otherwise>
                 </xsl:choose>
