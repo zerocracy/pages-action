@@ -43,7 +43,7 @@
                 <when>
                   <xsl:value-of select="$time"/>
                 </when>
-                <xsl:copy-of select="*[starts-with(name(), 'n_')]"/>
+                <xsl:copy-of select="_id | *[starts-with(name(), 'n_')]"/>
               </f>
             </xsl:for-each>
           </xsl:when>
@@ -55,7 +55,11 @@
     </xsl:variable>
     <xsl:variable name="facts">
       <xsl:for-each-group select="$samples" group-by="z:iso-week(z:when(when))">
-        <xsl:variable name="week" select="current-group()"/>
+        <xsl:variable name="week" as="element(f)*">
+          <xsl:perform-sort select="current-group()">
+            <xsl:sort select="if ($relative and _id castable as xs:integer) then xs:integer(_id) else ()"/>
+          </xsl:perform-sort>
+        </xsl:variable>
         <xsl:variable name="latest" select="max(for $x in $week return z:when($x/when))"/>
         <f>
           <xsl:copy-of select="$week[z:when(when) = $latest][last()]/when"/>
