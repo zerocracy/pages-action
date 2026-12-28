@@ -3,7 +3,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
-require 'fbe/delete'
 require 'fbe/fb'
 require 'fbe/overwrite'
 
@@ -30,8 +29,13 @@ end
 
 %w[quantity-of-deliverables quality-of-service].each do |qo|
   facts = Fbe.fb.query("(and (eq what '#{qo}') (exists when) (absent stale) (absent tombstone))").each.to_a
-  facts.sort_by! { |f| f['when'].min }
+  positions = facts.each_with_index.to_h
+  facts.sort_by! do |f|
+    id = f['_id']&.first.to_s
+    [f['when'].min, Integer(id, 10, exception: false) || Float::INFINITY, id, positions.fetch(f)]
+  end
   start = {}
+  tied = []
   facts.each do |f|
     fresh = {}
     f.all_properties.each do |prop|
@@ -50,13 +54,15 @@ end
       f.all_properties.select do |prop|
         prop.start_with?('n_some_') && !fresh.key?(prop) && !f["average_#{prop.delete_prefix('n_some_')}"].nil?
       end
+    obsolete.each { |prop| fresh[prop] = [] }
     if f['_id'].nil?
-      replace = !obsolete.empty? || fresh.any? { |key, ratio| !f[key].nil? && f[key] != Array(ratio) }
-      f._id = (Fbe.fb.query('(max _id)').one || 0) + 1 if replace
-    end
-    unless obsolete.empty?
-      Fbe.delete(f, *obsolete)
-      f = Fbe.fb.query("(eq _id #{f._id})").each.first
+      tied.clear if !tied.empty? && tied.first['when'].min != f['when'].min
+      tied << f
+      if fresh.any? { |key, ratio| !f[key].nil? && f[key] != Array(ratio) }
+        highest = Fbe.fb.query('(max _id)').one || 0
+        tied.each_with_index { |row, i| row._id = highest + i + 1 }
+        tied.clear
+      end
     end
     next if fresh.empty?
     Fbe.overwrite(f, fresh)

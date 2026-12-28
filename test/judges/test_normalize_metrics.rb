@@ -4,11 +4,47 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'factbase/rules'
 require 'factbase/tallied'
+require 'fbe/overwrite'
 require 'time'
 require_relative '../test__helper'
 
 class TestNormalizeMetrics < Minitest::Test
+  def test_keeps_the_imported_baseline_after_overwriting_one_of_two_tied_measurements
+    [10, 20].each do |cached|
+      fb = Factbase.new
+      [10, 20].each do |score|
+        fact = fb.insert
+        fact.what = 'quality-of-service'
+        fact.when = Time.utc(2024, 7, 2)
+        fact.composite = score
+        fact.n_composite = 3.0 if cached == score
+      end
+      read = -> { fb.query('(always)').each.sort_by(&:composite).map(&:n_composite) }
+      load_it('normalize-metrics', fb)
+      first = read.call
+      assert_includes([[0.0, 1.0], [-0.5, 0.0]], first)
+      load_it('normalize-metrics', fb)
+      assert_equal(first, read.call)
+    end
+  end
+
+  def test_adding_a_tied_import_does_not_change_the_baseline
+    fb = Factbase.new
+    [10, 20].each do |score|
+      row = fb.insert
+      row.what = 'quality-of-service'
+      row.when = Time.utc(2024, 6, 10)
+      row.composite = score
+      load_it('normalize-metrics', fb)
+    end
+    2.times do
+      assert_equal([0.0, 1.0], fb.query('(always)').each.sort_by(&:composite).map(&:n_composite))
+      load_it('normalize-metrics', fb)
+    end
+  end
+
   def test_uses_the_first_live_measurement_as_the_baseline
     values = [2, 4, 10, 15]
     %w[quality-of-service quantity-of-deliverables].each do |what|
@@ -19,6 +55,25 @@ class TestNormalizeMetrics < Minitest::Test
       load_it('normalize-metrics', fb)
       assert_equal([nil, nil, [0.0], [0.5]], rows.map { |fact| fact['n_composite'] }, fb.to_json)
     end
+  end
+
+  def test_keeps_the_same_baseline_when_an_unrelated_property_of_a_tied_fact_changes
+    fb = Factbase.new
+    [[2, 1, 20], [10, 1, 40], [3, 8, 60]].each do |id, day, count|
+      f = fb.insert
+      f._id = id
+      f.what = 'quantity-of-deliverables'
+      f.when = Time.utc(2024, 7, day)
+      f.total_issues = count
+      f.note = 'original'
+    end
+    read = -> { fb.query('(always)').each.sort_by(&:total_issues).map(&:n_total_issues) }
+    load_it('normalize-metrics', fb)
+    expected = [0.0, 1.0, 2.0]
+    assert_equal(expected, read.call)
+    Fbe.overwrite(fb.query('(eq _id 2)').each.first, 'note', 'edited')
+    load_it('normalize-metrics', fb)
+    assert_equal(expected, read.call)
   end
 
   def test_recomputes_when_an_earlier_sample_arrives
@@ -76,6 +131,27 @@ class TestNormalizeMetrics < Minitest::Test
     before = fb.export
     load_it('normalize-metrics', fb)
     assert_equal(before, fb.export)
+  end
+
+  def test_keeps_the_sample_metric_when_its_replacement_is_rejected
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 42
+    fact.what = 'quality-of-service'
+    fact.when = Time.utc(2024, 7, 1)
+    fact.some_issue_lifetime = 12
+    fact.n_some_issue_lifetime = 0.0
+    fact.average_issue_lifetime = 12
+    before = fb.export
+    guarded = Factbase::Rules.new(fb, '(absent n_average_issue_lifetime)')
+    error = assert_raises(ArgumentError) { load_it('normalize-metrics', guarded) }
+    assert_includes(error.message, "doesn't match")
+    assert_equal(before, fb.export)
+    load_it('normalize-metrics', fb)
+    updated = fb.query('(eq _id 42)').each.first
+    assert_nil(updated['n_some_issue_lifetime'])
+    assert_equal([0.0], updated['n_average_issue_lifetime'])
+    assert_equal([12], updated['some_issue_lifetime'])
   end
 
   def test_removes_normalized_samples_when_averages_arrive
