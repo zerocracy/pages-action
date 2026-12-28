@@ -136,6 +136,23 @@ class TestEvaSummary < Minitest::Test
     assert_equal('90', xml.xpath('/r/text()').to_s, xml)
   end
 
+  def test_keeps_the_same_identified_earned_value_observation_after_an_import_reorders_the_facts
+    facts =
+      [[2, '15T12:00:00Z', 50], [10, '15T14:00:00+02:00', 150], [99, '15T11:00:00Z', 80]].map do |id, time, ev|
+        "<f><_id>#{id}</_id><what>earned-value</what><when>2024-07-#{time}</when><ac>100</ac><ev>#{ev}</ev>" \
+          "<pv>100</pv><n_cpi>#{ev / 100.0}</n_cpi><n_spi>#{ev / 100.0}</n_spi></f>"
+      end
+    params = %w[css js name logo url version latest-version fbe adless css-links js-links].to_h { |key| [key, ''] }
+    labels = %w[CPI SPI]
+    [facts, facts.reverse].each do |order|
+      xml = xslt('<xsl:apply-imports/>', "<fb>#{order.join}</fb>", params.merge('today' => '2024-07-18T00:00:00Z'))
+      summary = xml.at_xpath('//h2[contains(., "Earned Value")]/following-sibling::p[1]')
+      assert_equal('AC: 100, EV: 150, PV: 100, CPI: 1.50, SPI: 1.50.', summary.text)
+      script = xml.at_xpath('//script[contains(., "qo_render(") and contains(., "earned-value")]').text
+      labels.each { |label| assert_match(/label:'#{label}',[^}]*data:\[1\.5\]/, script) }
+    end
+  end
+
   def test_summary_and_chart_pick_the_same_tied_observation
     facts =
       [50, 150].map do |ev|

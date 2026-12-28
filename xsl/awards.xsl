@@ -68,12 +68,13 @@
   </xsl:function>
   <xsl:function name="z:latest" as="element()?">
     <!--
-    Takes a few facts and returns the one that happened last. Like the weekly
-    chart, it takes the last observation in document order when times tie.
+    Break ties by numeric fact ID, as in the weekly charts. Observations
+    without IDs retain their relative document order.
     -->
     <xsl:param name="facts" as="element()*"/>
     <xsl:for-each select="$facts">
       <xsl:sort select="(z:when(when), xs:dateTime('1970-01-01T00:00:00Z'))[1]"/>
+      <xsl:sort select="if (_id castable as xs:integer) then xs:integer(_id) else ()"/>
       <xsl:if test="position() = last()">
         <xsl:sequence select="."/>
       </xsl:if>

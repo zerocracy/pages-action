@@ -30,7 +30,7 @@
       <xsl:for-each-group select="$raw" group-by="z:iso-week(z:when(when))">
         <xsl:variable name="week" as="element(f)*">
           <xsl:perform-sort select="current-group()">
-            <xsl:sort select="if ($relative and _id castable as xs:integer) then xs:integer(_id) else ()"/>
+            <xsl:sort select="if (_id castable as xs:integer) then xs:integer(_id) else ()"/>
           </xsl:perform-sort>
         </xsl:variable>
         <xsl:variable name="latest" select="max(for $x in $week return z:when($x/when))"/>
