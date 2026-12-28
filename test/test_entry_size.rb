@@ -9,6 +9,31 @@ require 'tmpdir'
 require_relative 'test__helper'
 
 class TestEntrySize < Minitest::Test
+  def test_reports_an_update_only_from_a_complete_release_response
+    with_workspace do |source, dir, input|
+      curl = File.join(dir, 'bin/curl')
+      File.write(curl, <<~SH)
+        #!/usr/bin/env bash
+        echo "$RELEASE_RESPONSE"
+        exit "$RELEASE_STATUS"
+      SH
+      FileUtils.chmod(0o755, curl)
+      output = File.join(dir, 'output/input facts-vitals.html')
+      env = { 'LATEST_VERSION' => '', 'INPUT_ADLESS' => 'false', 'PAGES_ACTION_VERSION' => '1.0.0' }
+      [
+        ['{"tag_name":"9.8.7",', '18', false],
+        ['{"tag_name":"9.8.7"}', '28', false],
+        ['{"tag_name":"9.8.7",', '0', false],
+        ['{"tag_name" : "9.8.7"}', '0', true]
+      ].each do |response, code, expected|
+        args = env.merge('RELEASE_RESPONSE' => response, 'RELEASE_STATUS' => code)
+        out, err, status = run_entry(source, dir, input, args)
+        assert_predicate(status, :success?, "#{out}\n#{err}")
+        assert_equal(expected, File.read(output).include?('/releases/tag/9.8.7'), response)
+      end
+    end
+  end
+
   def test_requests_the_latest_release_only_when_the_report_can_use_an_update_banner
     with_workspace do |source, dir, input|
       curl = File.join(dir, 'bin/curl')
