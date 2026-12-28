@@ -8,6 +8,11 @@ require 'fbe/fb'
 require 'fbe/octo'
 
 ids = Fbe.fb.query('(exists repository)').each.lazy.flat_map { |f| f['repository'] }.uniq.to_a
+ids.select! do |id|
+  valid = id.is_a?(Integer) && id.positive?
+  $loog.warn("Skipping invalid repository ID #{id.inspect}, expected a positive integer") unless valid
+  valid
+end
 return if ids.empty?
 
 repos =
