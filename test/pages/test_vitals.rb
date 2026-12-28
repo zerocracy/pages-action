@@ -5,11 +5,29 @@
 
 require 'nokogiri'
 require 'online'
+require 'open3'
 require 'w3c_validators'
 require 'webmock/minitest'
 require_relative '../test__helper'
 
 class TestVitals < Minitest::Test
+  def test_fn_pmp_matches_individual_policy_areas
+    xml = xslt(
+      '<r><xsl:value-of select="$days"/><xsl:apply-templates select="/" mode="awards"/></r>',
+      <<~XML,
+        <fb>
+          <f><what>pmp</what><area><v>scope</v><v>hr</v></area><days_of_running_balance>7</days_of_running_balance></f>
+          <f><what>pmp</what><area>hr</area><days_of_running_balance>14</days_of_running_balance></f>
+          <f><who>7</who><is_human>1</is_human><when>2024-06-01T12:00:00Z</when><award>20</award></f>
+        </fb>
+      XML
+      'today' => '2024-06-10T12:00:00Z'
+    )
+    assert_equal('7', xml.at_xpath('/r/text()').text.strip, xml)
+    assert_includes(xml.at_xpath('/r/p').text, '7 days before today', xml)
+    assert_empty(xml.xpath('//table[@id="awards"]'), xml)
+  end
+
   def test_validate_html_via_w3c
     WebMock.enable_net_connect!
     skip('not online') unless online?
@@ -18,6 +36,12 @@ class TestVitals < Minitest::Test
       v = W3CValidators::NuValidator.new.validate_text(html)
       errors = v.errors.map { |e| "  Line #{e.line}: #{e.message.strip}" }.join("\n")
       assert_empty(v.errors, "W3C validation errors:\n#{errors}\n\nHTML:\n#{html}")
+    rescue Net::HTTPRetriableError => e
+      raise unless e.response.is_a?(Net::HTTPTemporaryRedirect) &&
+                   e.response['location'].to_s.start_with?('https://status.w3.org/incidents/')
+      jar = File.expand_path('../../node_modules/vnu-jar/build/dist/vnu.jar', __dir__)
+      output, status = Open3.capture2e('java', '-Xss4m', '-jar', jar, '--errors-only', '-', stdin_data: html)
+      assert_predicate(status, :success?, output)
     rescue Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
            SocketError, Net::OpenTimeout, Net::ReadTimeout,
            W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
@@ -38,6 +62,20 @@ class TestVitals < Minitest::Test
       assert_equal(v[0], xml.xpath('/span/@class').to_s, xml)
       assert_equal(v[1], xml.xpath('/span/text()').to_s, xml)
     end
+  end
+
+  def test_validates_locally_when_w3c_redirects_to_an_incident
+    incident = 'https://status.w3.org/incidents/example'
+    validate_redirect(incident, '<!doctype html><html lang="en"><title>Vitals</title><p>Report</p></html>')
+    error =
+      assert_raises(Minitest::Assertion) do
+        validate_redirect(incident, '<!doctype html><html lang="en"><p>Missing title</p></html>')
+      end
+    assert_match(/title/, error.message)
+  end
+
+  def test_propagates_unrelated_validator_redirects
+    assert_raises(Net::HTTPRetriableError) { validate_redirect('https://example.org/other', '<p>Report</p>') }
   end
 
   def test_renders_a_fact_that_has_two_moments
@@ -441,8 +479,8 @@ class TestVitals < Minitest::Test
   end
 
   def test_counts_awards_without_an_id_by_login_in_the_page_descriptions
-    facts = ['', '', '<who>42</who>'].map do |id|
-      "<f>#{id}<who_name>shared-login</who_name><is_human>1</is_human>" \
+    facts = [['', 'Shared-Login'], ['', 'shared-login'], ['<who>42</who>', 'shared-login']].map do |id, login|
+      "<f>#{id}<who_name>#{login}</who_name><is_human>1</is_human>" \
         '<when>2024-09-01T00:00:00Z</when><award>5</award></f>'
     end.join
     xml = xslt(
@@ -461,6 +499,13 @@ class TestVitals < Minitest::Test
     doc = Nokogiri::HTML(generate_vitals_html(adless: 'true', logo: 'https://example.org/team.svg'))
     assert_equal(['https://example.org/team.svg'], doc.xpath('//head/meta[@property="og:image"]/@content').map(&:value))
     assert_empty(doc.xpath('//head/meta[starts-with(@property, "og:image:")]'))
+  end
+
+  def test_exposes_the_page_header_main_report_and_footer_as_landmarks
+    doc = Nokogiri::HTML(generate_vitals_html)
+    assert_equal(1, doc.css('[role="main"]').size)
+    assert_equal(%w[header article footer], doc.css('body > div > *').map(&:name))
+    assert(doc.at_css('[role="main"] h2'), 'the report sections must be in the main landmark')
   end
 
   def test_omits_the_social_preview_when_an_adless_page_has_no_logo
@@ -504,6 +549,15 @@ class TestVitals < Minitest::Test
   def test_carries_no_update_banner_without_the_latest_version
     html = generate_vitals_html(latest: '')
     refute_match(%r{github\.com/zerocracy/pages-action/releases}, html, html)
+  end
+
+  def test_links_only_published_versions_in_the_update_banner
+    releases = 'https://github.com/zerocracy/pages-action/releases/tag/'
+    local = Nokogiri::HTML(generate_vitals_html(version: '0.0.0')).at_css('footer p.red')
+    assert_includes(local.text, '0.0.0')
+    assert_equal(["#{releases}0.0.2"], local.css('a').map { |link| link['href'] })
+    published = Nokogiri::HTML(generate_vitals_html).at_css('footer p.red')
+    assert_equal(%w[0.0.1 0.0.2].map { |tag| "#{releases}#{tag}" }, published.css('a').map { |link| link['href'] })
   end
 
   def test_shows_the_size_of_the_factbase_rounded_in_its_units
@@ -580,9 +634,29 @@ class TestVitals < Minitest::Test
     assert_includes(File.read(f).gsub(/\s+/, ''), '.assessmentpre{white-space:pre-wrap}')
   end
 
+  def test_long_project_and_repository_names_can_wrap
+    path = File.join(__dir__, '../../target/css/main.css')
+    skip("File not found:  #{path}") unless File.exist?(path)
+    rules = File.read(path).scan(/([^{}]+)\{[^{}]*overflow-wrap:\s*anywhere\b[^{}]*\}/)
+    selectors = rules.flatten.flat_map { |rule| rule.split(',').map(&:strip) }
+    assert_includes(selectors, 'header')
+    assert_includes(selectors, '.repositories')
+  end
+
   private
 
-  def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', award: 14)
+  def validate_redirect(location, html)
+    WebMock.disable_net_connect! do
+      stub_request(:post, /#{Regexp.escape(W3CValidators::NuValidator::MARKUP_VALIDATOR_URI)}/o)
+        .to_return(status: 307, headers: { 'Location' => location })
+      validation = self.class.new('test_validate_html_via_w3c')
+      validation.define_singleton_method(:online?) { true }
+      validation.define_singleton_method(:generate_vitals_html) { html }
+      validation.test_validate_html_via_w3c
+    end
+  end
+
+  def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', award: 14, version: '0.0.1')
     saxon = File.join(__dir__, '../../target/saxon.jar')
     skip("Saxon not built at #{saxon}") unless File.exist?(saxon)
     Dir.mktmpdir do |dir|
@@ -626,13 +700,12 @@ class TestVitals < Minitest::Test
           name=test
           palette=classic
           url=https://example.com
-          version=0.0.1
           fbe=0.0.50
           css-links=
           js-links=
           css=body{}
           js=
-        ].push("adless=#{adless}", "latest-version=#{latest}", "logo=#{logo}")
+        ].push("adless=#{adless}", "latest-version=#{latest}", "logo=#{logo}", "version=#{version}")
           .concat(bytes.nil? ? [] : ["factbase-bytes=#{bytes}"]).map { |p| Shellwords.escape(p) },
         stdout: fake_loog
       )
