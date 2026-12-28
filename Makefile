@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: MIT
 
 .ONESHELL:
-.PHONY: clean all assets install rake stylelint test entries entry rmi verify
+.PHONY: clean all assets prune-xsl install rake stylelint test entries entry rmi verify
 .SILENT:
-.SECONDARY:
 .DELETE_ON_ERROR:
 .SHELLFLAGS := -x -e -o pipefail -c
 SHELL := bash
 
 SOURCES = $(foreach dir,$(wildcard judges lib),$(shell find $(dir) -type f -name '*.rb'))
+SOURCE_DIRS = $(foreach dir,$(wildcard judges lib xsl js sass makes),$(shell find $(dir) -type d))
 YAMLS = $(wildcard tests/*.yml)
 FBS = $(subst tests/,target/fb/,${YAMLS:.yml=.fb})
 HTMLS = $(subst fb/,html/,${FBS:.fb=.html})
@@ -24,15 +24,24 @@ SAXON_VERSION = 13.1
 XMLRESOLVER = target/xmlresolver-6.1.1.jar target/xmlresolver-6.1.1-data.jar
 PAGES_ACTION_VERSION ?= 0.0.0
 
+.SECONDARY: $(FBS) $(patsubst target/fb/%.fb,target/output/%,$(FBS))
+
 export
 
 all: assets rake entry rmi verify entries
 
-assets: $(XSLS) $(JS) $(CSS)
+assets: prune-xsl $(XSLS) $(JS) $(CSS)
 
 test: rake entries
 
-target/xsl/%.xsl: xsl/%.xsl | target/xsl
+prune-xsl: | target/xsl
+	for file in target/xsl/*.xsl; do
+		if [ -f "$$file" ] && [ ! -f "$${file#target/}" ]; then
+			rm -f -- "$$file"
+		fi
+	done
+
+target/xsl/%.xsl: xsl/%.xsl | prune-xsl
 	cp "$<" "$@"
 
 target/output/%: target/fb/%.fb entry.sh html-minifier-config.json Makefile $(XSLS) $(CSS) $(JS_TEST) $(SAXON) | target/html
@@ -51,21 +60,29 @@ target/output/%: target/fb/%.fb entry.sh html-minifier-config.json Makefile $(XS
 	export INPUT_OUTPUT=target/output/$${fb}
 	./entry.sh
 
-target/html/%.html: target/output/% tests/%.yml
+$(HTMLS:.html=-vitals.html): target/html/%-vitals.html: target/output/% | target/html
+	cp "$</$(@F)" "$@"
+
+$(HTMLS:.html=-badge.svg): target/html/%-badge.svg: target/output/% | target/html
+	cp "$</$(@F)" "$@"
+
+target/html/%.html: target/output/% tests/%.yml target/html/%-vitals.html target/html/%-badge.svg
 	n=$$(basename "$@")
 	n=$${n%.*}
 	cp "$$(dirname "$<")/$${n}/$${n}.html" "$$(dirname "$@")/$${n}.html"
-	cp "$$(dirname "$<")/$${n}/$${n}-vitals.html" "$$(dirname "$@")/$${n}-vitals.html"
-	cp "$$(dirname "$<")/$${n}/$${n}-badge.svg" "$$(dirname "$@")/$${n}-badge.svg"
 	xpaths=$$( ruby -e 'require "yaml"; YAML.load_file(ARGV[0], permitted_classes: [Time])[0]["xpaths"].split("\n").each { |x| puts x }' "tests/$${n}.yml" )
 	while IFS= read -r xpath; do
-		xmllint --xpath "$${xpath}" "$$(dirname "$<")/$${n}/$${n}-vitals.html" > /dev/null
+		matched=$$(xmllint --xpath "boolean($${xpath})" "$$(dirname "$<")/$${n}/$${n}-vitals.html")
+		if [ "$${matched}" != true ]; then
+			echo "XPath did not match: $${xpath}" >&2
+			exit 1
+		fi
 	done <<< "$${xpaths}"
 	for f in $${n} $${n}-vitals; do
 		result=0
 		tidy -e "$$(dirname "$@")/$${f}.html" || result=$$?
-		if [ "$${result}" -eq 2 ]; then
-			echo "$$(dirname "$@")/$${f}.html has errors"
+		if [ "$${result}" -gt 1 ]; then
+			echo "tidy failed for $$(dirname "$@")/$${f}.html (status $${result})" >&2
 			exit 1
 		fi
 	done
@@ -83,7 +100,7 @@ stylelint: sass/*.scss
 $(CSS): sass/*.scss stylelint Makefile | target/css
 	sass --no-source-map --style=compressed --no-quiet --stop-on-error --no-charset sass/main.scss "$@"
 
-$(JS): js/*.js eslint.config.js Makefile | target/js
+$(JS): js/*.js js eslint.config.js Makefile | target/js
 	eslint js/*.js
 	uglifyjs js/*.js > "$@"
 
@@ -98,18 +115,29 @@ clean:
 
 # Saxon 13 requires Java 17+ and both XML Resolver artifacts from its Maven POM.
 $(SAXON): maven_path = net/sf/saxon/Saxon-HE/$(SAXON_VERSION)/Saxon-HE-$(SAXON_VERSION).jar
-$(SAXON): Makefile $(XMLRESOLVER)
+$(SAXON): Makefile $(XMLRESOLVER) | prune-resolvers
 target/xmlresolver-6.1.1.jar: maven_path = org/xmlresolver/xmlresolver/6.1.1/xmlresolver-6.1.1.jar
 target/xmlresolver-6.1.1-data.jar: maven_path = org/xmlresolver/xmlresolver/6.1.1/xmlresolver-6.1.1-data.jar
 $(XMLRESOLVER): Makefile
 
+# Java expands target/* to every jar, including resolver releases from older builds.
+.PHONY: prune-resolvers
+prune-resolvers: $(XMLRESOLVER)
+	for jar in target/xmlresolver-*.jar; do
+		[[ "$$jar" =~ ^target/xmlresolver-[0-9]+\.[0-9]+\.[0-9]+(-data)?\.jar$$ ]] || continue
+		if [[ " $(XMLRESOLVER) " != *" $$jar "* ]]; then
+			rm -f -- "$$jar"
+		fi
+	done
+
 $(SAXON) $(XMLRESOLVER): | target
 	p=$(maven_path)
 	m2=$${HOME}/.m2/repository/$${p}
-	if [ -e "$${m2}" ]; then
+	if [ -f "$${m2}" ] && [ -s "$${m2}" ]; then
 		cp "$${m2}" "$@"
 	else
 		wget --no-verbose --tries=3 --retry-on-http-error=429,500,502,503,504 -O "$@.tmp" "https://repo.maven.apache.org/maven2/$${p}"
+		test -s "$@.tmp"
 		mv "$@.tmp" "$@"
 	fi
 
@@ -117,7 +145,7 @@ install: $(SAXON) | target
 	./makes/install.sh
 
 entry: target/docker-image.txt target/fb/simple.fb
-	./makes/entry-in-docker.sh "$$(cat target/docker-image.txt)"
+	./makes/entry-in-docker.sh "$$(cat target/docker-image.txt)" "$(MAKE_COMMAND)"
 
 rmi: target/docker-image.txt
 	img=$$(cat $<)
@@ -127,10 +155,9 @@ rmi: target/docker-image.txt
 verify: entry
 	./makes/verify.sh
 
-target/docker-image.txt: Makefile Dockerfile entry.sh $(SOURCES) $(wildcard xsl/*.xsl js/*.js sass/*.scss makes/*.sh) Gemfile Gemfile.lock html-minifier-config.json eslint.config.js .stylelintrc.json
+target/docker-image.txt: Makefile Dockerfile entry.sh $(SOURCES) $(SOURCE_DIRS) $(wildcard xsl/*.xsl js/*.js sass/*.scss makes/*.sh makes/*.rb) Gemfile Gemfile.lock html-minifier-config.json eslint.config.js .stylelintrc.json
 	mkdir -p "$$(dirname $@)"
-	docker build --build-arg "VERSION=$(PAGES_ACTION_VERSION)" -t pages-action "$$(pwd)"
-	docker build --build-arg "VERSION=$(PAGES_ACTION_VERSION)" -t pages-action -q "$$(pwd)" > "$@"
+	docker build --iidfile "$@" --build-arg "VERSION=$(PAGES_ACTION_VERSION)" -t pages-action "$$(pwd)"
 
 $(DIRS):
 	mkdir -p "$@"

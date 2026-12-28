@@ -6,6 +6,34 @@
 require_relative '../test__helper'
 
 class TestEvaSummary < Minitest::Test
+  def test_computes_indexes_from_exact_earned_value_amounts
+    unit = 10**400
+    xml = xslt(
+      '<r><xsl:apply-templates select="/fb/f"/></r>',
+      <<~XML
+        <fb>
+          <f><what>earned-value</what><ac>#{2 * unit}</ac><ev>#{unit}</ev><pv>#{unit}</pv></f>
+          <f><what>earned-value</what><ac>0</ac><ev>2</ev><pv>1</pv></f>
+          <f><what>earned-value</what><ac>1</ac><ev>2</ev><pv>0</pv></f>
+          <f><what>earned-value</what><ac>9007199254740993</ac><ev>3</ev><pv>4</pv></f>
+        </fb>
+      XML
+    )
+    texts = xml.xpath('/r/p').map { |node| node.text.strip }
+    assert_equal("AC: #{2 * unit}, EV: #{unit}, PV: #{unit}, CPI: 0.50, SPI: 1.00.", texts.first, xml)
+    assert_equal(['Not enough data in the latest earned-value fact.'] * 2, texts[1..2], xml)
+    assert_includes(texts.last, 'AC: 9007199254740993,', xml)
+  end
+
+  def test_treats_an_overflowing_performance_index_as_unavailable
+    metrics =
+      [%w[1e-308 1e308 1e308], %w[1e308 1e308 1e-308]].map do |ac, ev, pv|
+        "<f><what>earned-value</what><ac>#{ac}</ac><ev>#{ev}</ev><pv>#{pv}</pv></f>"
+      end
+    xml = xslt('<r><xsl:apply-templates select="/fb/f"/></r>', "<fb>#{metrics.join}</fb>")
+    assert_equal(['Not enough data in the latest earned-value fact.'] * 2, xml.xpath('/r/p').map(&:text))
+  end
+
   def test_template_long
     xml = xslt(
       '<xsl:apply-templates select="/fb/f"/>',
@@ -106,5 +134,19 @@ class TestEvaSummary < Minitest::Test
       'today' => '2024-07-05T00:00:00Z'
     )
     assert_equal('90', xml.xpath('/r/text()').to_s, xml)
+  end
+
+  def test_summary_and_chart_pick_the_same_tied_observation
+    facts =
+      [50, 150].map do |ev|
+        "<f><what>earned-value</what><when>2024-07-15T12:00:00Z</when><ac>100</ac><ev>#{ev}</ev><pv>100</pv>" \
+          "<n_cpi>#{ev / 100.0}</n_cpi><n_spi>#{ev / 100.0}</n_spi></f>"
+      end
+    params = %w[css js name logo url version latest-version fbe adless css-links js-links].to_h { |key| [key, ''] }
+    xml = xslt('<xsl:apply-imports/>', "<fb>#{facts.join}</fb>", params.merge('today' => '2024-07-18T00:00:00Z'))
+    summary = xml.at_xpath('//h2[contains(., "Earned Value")]/following-sibling::p[1]')
+    assert_equal('AC: 100, EV: 150, PV: 100, CPI: 1.50, SPI: 1.50.', summary.text)
+    chart = xml.at_xpath('//script[contains(., "qo_render(") and contains(., "earned-value")]').text
+    %w[CPI SPI].each { |label| assert_match(/label:'#{label}',[^}]*data:\[1\.5\]/, chart) }
   end
 end

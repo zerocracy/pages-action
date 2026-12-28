@@ -20,4 +20,8 @@
     <xsl:variable name="product" select="if (abs($value) lt xs:double('INF') and $factor ne 0) then xs:decimal(format-number($value, $picture)) * $factor else $value * $factor"/>
     <xsl:sequence select="if ($value lt 0) then -(round(-$product) div $factor) else round($product) div $factor"/>
   </xsl:function>
+  <xsl:function name="z:badge-label" as="xs:string">
+    <xsl:param name="rounded" as="xs:double"/>
+    <xsl:sequence select="concat(if ($rounded ge 0) then '+' else '-', format-number(min((abs($rounded), 999)), '0.0'))"/>
+  </xsl:function>
 </xsl:stylesheet>

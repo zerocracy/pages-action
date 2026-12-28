@@ -23,13 +23,13 @@ const OUTDATED_THRESHOLD_HOURS = 24;
 function getMonthsDifference(startDate, endDate) {
   const shifted = (months) => {
     const moved = new Date(startDate.getTime());
-    moved.setDate(1);
-    moved.setMonth(moved.getMonth() + months);
-    const lastDay = new Date(moved.getFullYear(), moved.getMonth() + 1, 0).getDate();
-    moved.setDate(Math.min(startDate.getDate(), lastDay));
+    moved.setUTCDate(1);
+    moved.setUTCMonth(moved.getUTCMonth() + months);
+    const lastDay = new Date(Date.UTC(moved.getUTCFullYear(), moved.getUTCMonth() + 1, 0)).getUTCDate();
+    moved.setUTCDate(Math.min(startDate.getUTCDate(), lastDay));
     return moved;
   };
-  let totalMonths = (endDate.getFullYear() - startDate.getFullYear()) * 12 + endDate.getMonth() - startDate.getMonth();
+  let totalMonths = (endDate.getUTCFullYear() - startDate.getUTCFullYear()) * 12 + endDate.getUTCMonth() - startDate.getUTCMonth();
   while (totalMonths > 0 && shifted(totalMonths) > endDate) {
     totalMonths -= 1;
   }
@@ -68,10 +68,20 @@ function formatRelativeTime(diffInMs, startDate) {
 }
 
 /**
+ * Match the report's UTC default for timestamps without a zone.
+ * @param {string} value - The datetime attribute of a report timestamp
+ * @returns {number} Milliseconds since the Unix epoch
+ */
+function parseReportTime(value) {
+  const unzoned = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/;
+  return Date.parse(unzoned.test(value) ? value + 'Z' : value);
+}
+
+/**
  * Displays a warning message if the page is outdated
  */
 function displayOutdatedWarning() {
-  const time = Date.parse($("#generated-time").attr("datetime"));
+  const time = parseReportTime($("#generated-time").attr("datetime"));
   if (isNaN(time)) {
     console.error("Could not parse the generated time");
     return;
@@ -82,7 +92,7 @@ function displayOutdatedWarning() {
     const message = `This page was generated ${formatRelativeTime(age, new Date(time))}. The information is most probably outdated.`;
     if (warning.length === 0) {
       $('footer').prepend(`<p id="page-outdated-warning" class='red'>${message}</p>`);
-    } else {
+    } else if (warning.text() !== message) {
       warning.text(message);
     }
   } else if (warning.length > 0) {
@@ -96,7 +106,7 @@ function displayOutdatedWarning() {
 function updateTimeDisplay() {
   $("time.relative-time[datetime]").each(function (index, element) {
     const $element = $(element);
-    const publishedDate = Date.parse($element.attr('datetime'));
+    const publishedDate = parseReportTime($element.attr('datetime'));
     if (isNaN(publishedDate)) {
       console.error("Could not parse date and time");
       return;
@@ -105,7 +115,9 @@ function updateTimeDisplay() {
     const timeDiff = currentDate - publishedDate;
     const startDate = new Date(publishedDate);
     const relativeTime = formatRelativeTime(timeDiff, startDate);
-    $element.text(relativeTime);
+    if ($element.text() !== relativeTime) {
+      $element.text(relativeTime);
+    }
   });
 }
 
