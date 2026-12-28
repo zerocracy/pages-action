@@ -52,7 +52,7 @@
     </xsl:variable>
     <xsl:variable name="width" select="$leftWidth + $rightWidth"/>
     <xsl:variable name="n" select="z:badge-label(xs:double($avg))"/>
-    <svg width="{$width}" height="{$badgeHeight}" role="img">
+    <svg width="{$width}" height="{$badgeHeight}" viewBox="0 0 {$width} {$badgeHeight}" role="img">
       <title>
         <xsl:value-of select="concat('Average award: ', $n, ' points')"/>
       </title>
