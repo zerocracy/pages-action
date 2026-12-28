@@ -105,6 +105,18 @@ class TestRepositories < Minitest::Test
     assert_equal(%w[2024-02-29 2024-09-20], xml.xpath('//time').map(&:text))
   end
 
+  def test_keeps_the_cached_repository_update_after_a_factbase_json_round_trip
+    xml = updated('2024-02-29 12:30:00 UTC')
+    assert_equal(['2024-02-29T12:30:00Z'], xml.xpath('//time/@datetime').map(&:value))
+    assert_equal('2024-02-29', xml.at_xpath('//time').text)
+    assert_equal('2024-02-29', xml.at_xpath('//time')['title'])
+    ['2023-02-29 12:30:00 UTC', '2024-02-29 25:00:00 UTC', '2024-02-29 12:30:00'].each do |invalid|
+      row = updated(invalid).at_xpath('//li')
+      assert_nil(row.at_xpath('time'))
+      assert_equal('foo/bar [ 1 open issue or pull request ]', row.text.strip)
+    end
+  end
+
   def test_exports_only_repository_dates_the_relative_time_script_can_parse
     valid = %w[2024-02-29 2024-02-29T12:30:00Z 2024-02-29T14:30:00+02:00 2024-02-29T07:30:00.123-05:00]
     invalid = %w[2024-02-29+02:00 2024-02-29Z 2024-02-29-05:00 2023-02-29 12345-02-28T10:00:00Z]
