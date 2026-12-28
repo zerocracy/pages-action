@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 require 'nokogiri'
+require 'open3'
 require 'shellwords'
 require_relative '../test__helper'
 
@@ -205,6 +206,29 @@ class TestBadge < Minitest::Test
     texts = xml.xpath("//*[local-name()='text']").map(&:text)
     assert_includes(texts, '+0.0', xml)
     refute_includes(texts, 'NaN', xml)
+  end
+
+  def test_reads_award_dates_without_parsing_the_history_of_unrelated_events
+    events = '<f><what>issue-was-opened</what><when>2024-01-01T12:00:00Z</when></f>' * 64
+    award = '<f><who>42</who><award>7</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f>'
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'events.xml')
+      File.write(input, "<fb>#{events}#{award}</fb>")
+      %w[badge vitals].each do |name|
+        profile = File.join(dir, "#{name}.html")
+        sheet = File.join(__dir__, "../../xsl/#{name}.xsl")
+        output, error, status = Open3.capture3(
+          'java', '-cp', File.join(__dir__, '../../target/*'), 'net.sf.saxon.Transform',
+          "-s:#{input}", "-xsl:#{sheet}", "-TP:#{profile}", 'today=2024-06-02T00:00:00Z',
+          'name=demo', 'version=0.7.0', 'latest-version=0.7.0', 'fbe=1', 'adless=true',
+          'css=', 'js=', 'logo=', 'url=', 'css-links=', 'js-links='
+        )
+        assert_predicate(status, :success?, error)
+        assert_includes(output, '+7.0', name)
+        calls = Nokogiri::HTML(File.read(profile)).at_xpath('//td[.="xsl:function z:when"]/following-sibling::td[1]')
+        assert_operator(calls.text.delete(',').to_i, :<, 64, name)
+      end
+    end
   end
 
   def test_excludes_non_award_facts_across_negative_and_boundary_awards
