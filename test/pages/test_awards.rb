@@ -245,6 +245,37 @@ class TestAwards < Minitest::Test
     assert_equal('55', xml.xpath('/td/text()').to_s, xml)
   end
 
+  def test_pay_looks_up_historical_awards_for_the_recipient
+    old =
+      (1..20).map do |idx|
+        "<f><who_name>user#{idx}</who_name><award>#{idx}</award><is_human>1</is_human>" \
+          '<when>2024-02-03T00:00:00Z</when></f>'
+      end
+    old << '<f><who>42</who><who_name>user7</who_name><award>30</award><is_human>1</is_human>' \
+           '<when>2024-02-03T00:00:00Z</when></f>'
+    old << '<f><who_name>USER7</who_name><what>reconciliation</what><when>2024-02-01T00:00:00Z</when>' \
+           '<since>2024-01-01T00:00:00Z</since><awarded>0</awarded><payout>0</payout><balance>5</balance></f>'
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'awards.xml')
+      sheet = File.join(dir, 'pay.xsl')
+      profile = File.join(dir, 'profile.html')
+      File.write(input, "<fb>#{old.join}</fb>")
+      File.write(sheet, xsl_document(<<~XSL))
+        <r amount="{z:payable('User7')}"><xsl:copy-of select="z:payables('User7')"/></r>
+      XSL
+      output, error, status = Open3.capture3(
+        'java', '-cp', File.join(__dir__, '../../target/*'), 'net.sf.saxon.Transform',
+        "-s:#{input}", "-xsl:#{sheet}", "-TP:#{profile}", 'today=2024-06-02T00:00:00Z'
+      )
+      assert_predicate(status, :success?, error)
+      amount = Nokogiri::XML(output).root
+      assert_equal('12', amount['amount'])
+      assert_equal('12', amount.at_xpath('td').text)
+      calls = Nokogiri::HTML(File.read(profile)).xpath('//td[.="xsl:function z:same-login"]/following-sibling::td[1]')
+      assert_operator(calls.text.to_i, :<=, 4)
+    end
+  end
+
   def test_fn_payables_out_of_window
     xml = xslt(
       "<xsl:copy-of select=\"z:payables('dude')\"/>",
