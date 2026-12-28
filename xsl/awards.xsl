@@ -34,6 +34,7 @@
     <xsl:variable name="dow" select="xs:integer(format-date(xs:date($d), '[F1]'))"/>
     <xsl:value-of select="xs:date($d) - xs:dayTimeDuration(concat('P', $dow - 1, 'D'))"/>
   </xsl:function>
+  <xsl:variable name="week-starts" as="xs:dateTime*" select="for $i in 1 to $weeks return xs:dateTime(z:monday($i))"/>
   <xsl:function name="z:in-week" as="xs:boolean">
     <!--
     Takes date and week number (e.g. 4) and returns 'true' if the date is
@@ -41,7 +42,7 @@
     -->
     <xsl:param name="when" as="xs:dateTime?"/>
     <xsl:param name="week" as="xs:integer"/>
-    <xsl:variable name="monday" select="xs:dateTime(z:monday($week))"/>
+    <xsl:variable name="monday" select="if ($week ge 1 and $week le $weeks) then $week-starts[$week] else xs:dateTime(z:monday($week))"/>
     <xsl:variable name="sunday" select="$monday + xs:dayTimeDuration('P7D')"/>
     <xsl:value-of select="$when &gt;= $monday and $when &lt; $sunday"/>
   </xsl:function>

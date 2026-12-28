@@ -417,6 +417,31 @@ class TestAwards < Minitest::Test
     assert_equal(1, xml.xpath('//thead/tr/th[starts-with(text(), "w")]').size, xml)
   end
 
+  def test_computes_week_boundaries_per_column_instead_of_per_award
+    awards =
+      Array.new(8) do
+        '<f><who>7</who><award>10</award><when>2024-06-01T00:00:00Z</when><is_human>1</is_human></f>'
+      end
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'awards.xml')
+      sheet = File.join(dir, 'awards.xsl')
+      profile = File.join(dir, 'profile.html')
+      File.write(input, "<fb>#{awards.join}</fb>")
+      File.write(sheet, xsl_document('<r><xsl:apply-templates select="/" mode="awards"/></r>'))
+      output, error, status = Open3.capture3(
+        'java', '-cp', File.join(__dir__, '../../target/*'), 'net.sf.saxon.Transform',
+        "-s:#{input}", "-xsl:#{sheet}", "-TP:#{profile}", 'today=2024-06-02T00:00:00Z'
+      )
+      assert_predicate(status, :success?, error)
+      table = Nokogiri::XML(output)
+      assert_equal('80', table.at_xpath('//tfoot/tr/td[last()]')['data-text'])
+      weeks = table.xpath('//thead//th[starts-with(., "w")]').size
+      calls = Nokogiri::HTML(File.read(profile)).at_xpath('//td[.="xsl:function z:monday"]/following-sibling::td[1]')
+      refute_nil(calls)
+      assert_operator(calls.text.to_i, :<=, 2 * weeks)
+    end
+  end
+
   def test_fn_monday
     xml = xslt(
       '<r><xsl:value-of select="z:monday(1)"/></r>',
