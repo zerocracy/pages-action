@@ -9,6 +9,8 @@ common =
   "
   (eq what 'earned-value')
   (exists when)
+  (one when)
+  (eq 'Time' (type when))
   (exists ev)
   "
 
