@@ -11,6 +11,7 @@ common =
   (exists when)
   (one when)
   (eq 'Time' (type when))
+  (or (absent _time) (and (one _time) (eq 'Time' (type _time))))
   (exists ev)
   "
 

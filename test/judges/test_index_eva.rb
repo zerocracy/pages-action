@@ -47,6 +47,32 @@ class TestIndexEva < Minitest::Test
     assert_equal([2.0], facts.last['n_spi'])
   end
 
+  def test_checks_creation_times_before_writing_indices_to_a_dated_observation
+    fb = Factbase.new
+    first = Time.utc(2024, 7, 1)
+    second = Time.utc(2024, 7, 2)
+    observations =
+      [[first.to_s], [first, second], [second]].map do |created|
+        fact = fb.insert
+        fact.what = 'earned-value'
+        fact.when = first
+        created.each { |stamp| fact._time = stamp }
+        fact.ev = 50
+        fact.ac = 100
+        fact.pv = 25
+        fact
+      end
+    load_it('index-eva', fb)
+    assert_equal([first.to_s], observations.first['_time'])
+    assert_equal([first, second], observations[1]['_time'])
+    observations.first(2).each do |fact|
+      assert_nil(fact['n_cpi'])
+      assert_nil(fact['n_spi'])
+    end
+    assert_equal([0.5], observations.last['n_cpi'])
+    assert_equal([2.0], observations.last['n_spi'])
+  end
+
   def test_uses_the_first_denominator_even_when_another_value_is_zero
     fb = Factbase.new
     [false, true].each do |zero_first|
