@@ -9,6 +9,31 @@ require 'tmpdir'
 require_relative 'test__helper'
 
 class TestEntrySize < Minitest::Test
+  def test_reports_an_update_only_from_a_complete_release_response
+    with_workspace do |source, dir, input|
+      curl = File.join(dir, 'bin/curl')
+      File.write(curl, <<~SH)
+        #!/usr/bin/env bash
+        echo "$RELEASE_RESPONSE"
+        exit "$RELEASE_STATUS"
+      SH
+      FileUtils.chmod(0o755, curl)
+      output = File.join(dir, 'output/input facts-vitals.html')
+      env = { 'LATEST_VERSION' => '', 'INPUT_ADLESS' => 'false', 'PAGES_ACTION_VERSION' => '1.0.0' }
+      [
+        ['{"tag_name":"9.8.7",', '18', false],
+        ['{"tag_name":"9.8.7"}', '28', false],
+        ['{"tag_name":"9.8.7",', '0', false],
+        ['{"tag_name" : "9.8.7"}', '0', true]
+      ].each do |response, code, expected|
+        args = env.merge('RELEASE_RESPONSE' => response, 'RELEASE_STATUS' => code)
+        out, err, status = run_entry(source, dir, input, args)
+        assert_predicate(status, :success?, "#{out}\n#{err}")
+        assert_equal(expected, File.read(output).include?('/releases/tag/9.8.7'), response)
+      end
+    end
+  end
+
   def test_requests_the_latest_release_only_when_the_report_can_use_an_update_banner
     with_workspace do |source, dir, input|
       curl = File.join(dir, 'bin/curl')
@@ -38,8 +63,26 @@ class TestEntrySize < Minitest::Test
       stdout, stderr, status = run_entry(source, dir, input)
       assert_predicate(status, :success?, "#{stdout}\n#{stderr}")
       html = File.read(File.join(dir, 'output/input facts-vitals.html'))
+      assert_includes(html, 'Fbe: 0.0.50.')
       assert_includes(html, "title=\"#{File.size(input)} bytes\"")
       assert_includes(html, '20kB</span>')
+    end
+  end
+
+  def test_unavailable_fbe_version
+    with_workspace do |source, dir, input|
+      File.write(File.join(dir, 'bin/bundle'), <<~SH)
+        #!/bin/sh
+        if [ "$*" = 'info fbe' ]; then
+          printf '  * fbe (invalid)\\n'
+          exit 7
+        fi
+      SH
+      summary = File.join(dir, 'summary.md')
+      stdout, stderr, status = run_entry(source, dir, input, 'GITHUB_STEP_SUMMARY' => summary)
+      assert_predicate(status, :success?, "#{stdout}\n#{stderr}")
+      html = File.read(File.join(dir, 'output/input facts-vitals.html'))
+      assert_includes(html, 'Fbe: unavailable.')
     end
   end
 
@@ -78,6 +121,7 @@ class TestEntrySize < Minitest::Test
     skip("Saxon not built at #{saxon}") unless File.exist?(saxon)
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p(%w[bin target/css target/js].map { |path| File.join(dir, path) })
+      FileUtils.ln_s(File.join(source, 'makes'), File.join(dir, 'makes'))
       FileUtils.ln_s(File.join(source, 'xsl'), File.join(dir, 'target/xsl'))
       Dir.glob(File.join(source, 'target/*.jar')).each do |jar|
         FileUtils.ln_s(jar, File.join(dir, 'target', File.basename(jar)))
