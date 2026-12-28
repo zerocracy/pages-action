@@ -4,11 +4,37 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'factbase/rules'
 require 'fbe/fb'
 require 'fbe/octo'
 require_relative '../test__helper'
 
 class TestCopyRepoNames < Minitest::Test
+  def test_retains_the_previous_details_when_a_replacement_write_fails
+    fb = Factbase.new
+    [12_345, 67_890].each do |id|
+      fb.insert.repository = id
+      previous = fb.insert
+      previous._id = id
+      previous._job = 19
+      previous.what = 'repo-details'
+      previous.repository = id
+      previous.repository_name = "sample/previous-#{id}"
+      previous.stars = 8
+    end
+    second = fb.query('(and (eq what "repo-details") (eq repository 67890))')
+    before = second.each.first.to_s
+    guarded = Factbase::Rules.new(fb, '(not (and (eq repository 67890) (eq repository_name "yegor256/test")))')
+    options = { 'testing' => true, 'job_id' => '20' }
+    error = assert_raises(ArgumentError) { load_it('copy-repo-names', guarded, options) }
+    assert_includes(error.message, "doesn't match")
+    first = fb.query('(and (eq what "repo-details") (eq repository 12345))')
+    assert_equal([['yegor256/test', 20]], first.each.map { |record| [record.repository_name, record._job] })
+    assert_equal([before], second.each.map(&:to_s))
+    load_it('copy-repo-names', fb, options)
+    assert_equal(['yegor256/test'], second.each.map(&:repository_name))
+  end
+
   def test_copies_each_repository_referenced_by_one_fact
     fb = Factbase.new
     fact = fb.insert

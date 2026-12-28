@@ -24,25 +24,28 @@ repos =
   end
 
 repos.each do |id, json|
-  Fbe.fb.query(
-    Factbase::Term.new(
-      :and,
-      [
-        Factbase::Term.new(:eq, [:what, 'repo-details']),
-        Factbase::Term.new(:eq, [:repository, id])
-      ]
-    )
-  ).delete!
-  next if json[:private] || json[:full_name].nil? || json[:full_name].empty?
-  d = Fbe.fb.insert
-  d.what = 'repo-details'
-  d.where = 'github'
-  d.repository = id
-  d.repository_name = json[:full_name]
-  d.description = json[:description] unless json[:description].nil? || json[:description].empty?
-  d.stars = json[:stargazers_count] || 0
-  d.forks = json[:forks_count] || 0
-  d.language = json[:language] unless json[:language].nil? || json[:language].empty?
-  d.open_issues = json[:open_issues_count] || 0
-  d.updated_at = json[:updated_at] unless json[:updated_at].nil? || json[:updated_at].to_s.empty?
+  $fb.txn do |transaction|
+    fb = Fbe.fb(fb: transaction, global: {})
+    fb.query(
+      Factbase::Term.new(
+        :and,
+        [
+          Factbase::Term.new(:eq, [:what, 'repo-details']),
+          Factbase::Term.new(:eq, [:repository, id])
+        ]
+      )
+    ).delete!
+    next if json[:private] || json[:full_name].nil? || json[:full_name].empty?
+    d = fb.insert
+    d.what = 'repo-details'
+    d.where = 'github'
+    d.repository = id
+    d.repository_name = json[:full_name]
+    d.description = json[:description] unless json[:description].nil? || json[:description].empty?
+    d.stars = json[:stargazers_count] || 0
+    d.forks = json[:forks_count] || 0
+    d.language = json[:language] unless json[:language].nil? || json[:language].empty?
+    d.open_issues = json[:open_issues_count] || 0
+    d.updated_at = json[:updated_at] unless json[:updated_at].nil? || json[:updated_at].to_s.empty?
+  end
 end
