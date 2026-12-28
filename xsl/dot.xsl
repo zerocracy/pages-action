@@ -27,6 +27,7 @@
         <xsl:variable name="sorted" as="element(f)*">
           <xsl:perform-sort select="$dot_facts[z:in-week(z:when(when), $week)]">
             <xsl:sort select="z:when(when)"/>
+            <xsl:sort select="if (_id castable as xs:integer) then xs:integer(_id) else ()"/>
           </xsl:perform-sort>
         </xsl:variable>
         <week>

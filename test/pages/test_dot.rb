@@ -11,6 +11,24 @@ class TestDot < Minitest::Test
     assert_equal(%w[2 3], cells(dot_table, 'average_stars').last(2), 'the measure at today is missing')
   end
 
+  def test_keeps_the_same_weekly_value_when_tied_facts_change_order
+    first = '<f><_id>2</_id><what>dimensions-of-terrain</what><when>2024-09-24T12:00:00Z</when>' \
+            '<average_stars>1</average_stars><total_repos>7</total_repos></f>'
+    second = '<f><_id>10</_id><what>dimensions-of-terrain</what><when>2024-09-24T14:00:00+02:00</when>' \
+             '<average_stars>4</average_stars></f>'
+    older = '<f><_id>99</_id><what>dimensions-of-terrain</what><when>2024-09-23T12:00:00Z</when>' \
+            '<average_stars>9</average_stars></f>'
+    [first + second, second + first].each do |tied|
+      xml = xslt(
+        "<r><xsl:apply-templates select='/' mode='dot'/></r>",
+        "<fb>#{tied}#{older}</fb>",
+        'today' => '2024-09-26T04:04:04Z'
+      )
+      assert_equal('4', cells(xml, 'average_stars').last)
+      assert_equal('7', cells(xml, 'total_repos').last)
+    end
+  end
+
   def test_gives_every_row_as_many_cells_as_the_header
     xml = dot_table
     heads = xml.xpath('//thead/tr/th').size
