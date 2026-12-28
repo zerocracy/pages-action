@@ -111,6 +111,48 @@ class TestQoSection < Minitest::Test
     assert_equal(15, hues.uniq.size, xml)
   end
 
+  def test_resolves_simultaneous_weekly_measurements_by_numeric_fact_id
+    facts =
+      [
+        ['2', '2024-07-03T10:00:00Z', '<n_composite>0.5</n_composite><n_latency>0.3</n_latency>'],
+        ['10', '2024-07-03T12:00:00+02:00', '<n_composite>1.5</n_composite>'],
+        ['20', '2024-07-02T10:00:00Z', '<n_composite>0.7</n_composite>'],
+        ['21', '2024-07-04T10:00:00Z', '<n_composite>NaN</n_composite>']
+      ].map do |id, time, fields|
+        "<f><_id>#{id}</_id><when>#{time}</when><what>quality-of-service</what>#{fields}</f>"
+      end
+    [facts, facts.reverse].each do |order|
+      xml = xslt(<<~XSL, "<fb>#{order.join}</fb>", 'today' => '2024-07-05T00:00:00Z')
+        <r><xsl:call-template name="qo-section">
+          <xsl:with-param name="what" select="'quality-of-service'"/>
+          <xsl:with-param name="title" select="'QoS'"/>
+        </xsl:call-template></r>
+      XSL
+      script = xml.at_xpath('//script').text
+      assert_match(/label:'Composite',[^}]*data:\[1\.5\]/, script)
+      assert_match(/label:'Latency',[^}]*data:\[0\.3\]/, script)
+    end
+  end
+
+  def test_keeps_document_order_for_simultaneous_weekly_measurements_without_ids
+    xml = xslt(
+      <<~XSL,
+        <r><xsl:call-template name="qo-section">
+          <xsl:with-param name="what" select="'quantity-of-deliverables'"/>
+          <xsl:with-param name="title" select="'QoD'"/>
+        </xsl:call-template></r>
+      XSL
+      <<~XML,
+        <fb>
+          <f><when>2024-07-03T10:00:00Z</when><what>quantity-of-deliverables</what><n_total_issues>2</n_total_issues></f>
+          <f><when>2024-07-03T10:00:00Z</when><what>quantity-of-deliverables</what><n_total_issues>1</n_total_issues></f>
+        </fb>
+      XML
+      'today' => '2024-07-05T00:00:00Z'
+    )
+    assert_includes(xml.at_xpath('//script').text, 'data:[1]')
+  end
+
   def test_keeps_the_last_finite_value_of_a_metric_in_each_week
     records = [
       ['2024-07-01', '<n_cpi>0.8</n_cpi><n_spi>1</n_spi>'],
