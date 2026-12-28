@@ -6,6 +6,25 @@
 require_relative '../test__helper'
 
 class TestEvaSummary < Minitest::Test
+  def test_computes_indexes_from_exact_earned_value_amounts
+    unit = 10**400
+    xml = xslt(
+      '<r><xsl:apply-templates select="/fb/f"/></r>',
+      <<~XML
+        <fb>
+          <f><what>earned-value</what><ac>#{2 * unit}</ac><ev>#{unit}</ev><pv>#{unit}</pv></f>
+          <f><what>earned-value</what><ac>0</ac><ev>2</ev><pv>1</pv></f>
+          <f><what>earned-value</what><ac>1</ac><ev>2</ev><pv>0</pv></f>
+          <f><what>earned-value</what><ac>9007199254740993</ac><ev>3</ev><pv>4</pv></f>
+        </fb>
+      XML
+    )
+    texts = xml.xpath('/r/p').map { |node| node.text.strip }
+    assert_equal("AC: #{2 * unit}, EV: #{unit}, PV: #{unit}, CPI: 0.50, SPI: 1.00.", texts.first, xml)
+    assert_equal(['Not enough data in the latest earned-value fact.'] * 2, texts[1..2], xml)
+    assert_includes(texts.last, 'AC: 9007199254740993,', xml)
+  end
+
   def test_treats_an_overflowing_performance_index_as_unavailable
     metrics =
       [%w[1e-308 1e308 1e308], %w[1e308 1e308 1e-308]].map do |ac, ev, pv|
