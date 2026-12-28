@@ -393,7 +393,7 @@
         </xsl:if>
       </td>
       <td>
-        <span class="ff" title="{$id}">
+        <span class="ff" title="{$id}" id="{$details}-recipient">
           <xsl:choose>
             <xsl:when test="string($name) != ''">
               <a href="https://github.com/{$name}">
@@ -412,7 +412,7 @@
         </span>
         <xsl:text> (</xsl:text>
         <xsl:variable name="c" select="count($facts[(if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name)))]/award)"/>
-        <a href="#" aria-expanded="false" onclick="$('.{$details}').toggle(); this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true'); return false;">
+        <a href="#" id="{$details}-count" aria-labelledby="{$details}-count {$details}-recipient" aria-expanded="false" onclick="$('.{$details}').toggle(); this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true'); return false;">
           <xsl:value-of select="$c"/>
           <xsl:text> award</xsl:text>
           <xsl:if test="$c != 1">
@@ -493,12 +493,13 @@
     <xsl:for-each select="$facts[(if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name)))]">
       <xsl:sort select="z:when(when)"/>
       <xsl:variable name="fact" select="."/>
+      <xsl:variable name="item" select="concat($details, '-', position())"/>
       <tr class="sub tablesorter-childRow p-table p_{$name} {$details}" style="display: none;">
         <td>
           <!-- Avatar -->
           <xsl:text> </xsl:text>
         </td>
-        <td>
+        <td id="{$item}-reason">
           <xsl:value-of select="why/v, why[not(v)]" separator="; "/>
         </td>
         <xsl:for-each select="1 to $weeks">
@@ -508,7 +509,7 @@
               <xsl:when test="z:in-week(z:when($fact/when), $week)">
                 <xsl:choose>
                   <xsl:when test="$fact/href and starts-with($fact/href, 'https://github.com/')">
-                    <a>
+                    <a id="{$item}" aria-labelledby="{$item} {$details}-recipient {$item}-reason">
                       <xsl:attribute name="href">
                         <xsl:value-of select="$fact/href"/>
                       </xsl:attribute>

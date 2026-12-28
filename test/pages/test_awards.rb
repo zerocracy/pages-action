@@ -716,6 +716,42 @@ class TestAwards < Minitest::Test
     assert_includes(cells, '@dave (0 awards)', xml)
   end
 
+  def test_names_equal_award_links_by_recipient_and_reason
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><who>1</who><who_name>alice</who_name><award>7</award><is_human>1</is_human>
+            <why>Fix #11</why><href>https://github.com/org/repo/issues/11</href><when>2024-06-01T00:00:00Z</when></f>
+          <f><who>1</who><who_name>alice</who_name><award>7</award><is_human>1</is_human>
+            <why>Fix #12</why><href>https://github.com/org/repo/issues/12</href><when>2024-06-01T01:00:00Z</when></f>
+          <f><who>2</who><who_name>bob</who_name><award>7</award><is_human>1</is_human>
+            <why>Fix #13</why><href>https://github.com/org/repo/issues/13</href><when>2024-06-01T02:00:00Z</when></f>
+          <f><who>2</who><who_name>bob</who_name><award>7</award><is_human>1</is_human>
+            <why>Fix #14</why><href>https://github.com/org/repo/issues/14</href><when>2024-06-01T03:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    links = xml.xpath('//tbody//a[@aria-expanded or starts-with(@href, "https://github.com/org/repo/")]')
+    assert_equal(['2 awards', '+7', '+7'] * 2, links.map { |link| link.text.strip })
+    labels =
+      links.map do |link|
+        link['aria-labelledby'].to_s.split.map do |id|
+          nodes = xml.xpath("//*[@id='#{id}']")
+          assert_equal(1, nodes.size)
+          nodes.first.text.strip
+        end.join(' ')
+      end
+    assert_equal(
+      [
+        '2 awards @alice', '+7 @alice Fix #11', '+7 @alice Fix #12',
+        '2 awards @bob', '+7 @bob Fix #13', '+7 @bob Fix #14'
+      ],
+      labels
+    )
+  end
+
   def test_ties_the_awards_link_to_the_hidden_rows_of_each_programmer
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
