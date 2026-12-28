@@ -9,23 +9,26 @@ require 'time'
 Fbe.fb.txn do |fb|
   today = $options.today.nil? ? Time.now : Time.parse($options.today)
   assessments =
-    fb.query('(and (eq what "assessment") (exists text) (exists when))').each.to_a.select do |a|
-      a['when'].min <= today && !a.text.to_s.strip.empty?
+    fb.query('(and (eq what "assessment") (exists text) (exists when))').each.filter_map do |a|
+      stamp = a['when'].min
+      next if stamp > today
+      text = a['text'].find { |value| !value.to_s.strip.empty? }
+      [stamp, text] unless text.nil?
     end
   summaries = fb.query('(eq what "latest-assessment")')
-  stamp = assessments.map { |assessment| assessment['when'].min }.max
-  latest = assessments.select { |assessment| assessment['when'].min == stamp }
+  stamp = assessments.map(&:first).max
+  latest = assessments.select { |time, _| time == stamp }.map(&:last)
   current = summaries.each.to_a
   if current.one?
     recorded = current.first
     matches = recorded['when'] == [stamp] && recorded['total'] == [assessments.size]
-    next if matches && latest.any? { |assessment| recorded['text'] == [assessment.text] }
+    next if matches && latest.any? { |text| recorded['text'] == [text] }
   end
   summaries.delete!
   next if latest.empty?
   f = fb.insert
   f.what = 'latest-assessment'
-  f.text = latest.map(&:text).max_by(&:to_s)
+  f.text = latest.max_by(&:to_s)
   f.when = stamp
   f.total = assessments.size
 end
