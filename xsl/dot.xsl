@@ -7,7 +7,7 @@
   <xsl:variable name="dot_facts" select="/fb/f[what='dimensions-of-terrain' and z:when(when) &gt; $since and z:when(when) &lt;= xs:dateTime($today)]"/>
   <xsl:template match="/" mode="dot">
     <xsl:choose>
-      <xsl:when test="empty($dot_facts/*[contains(name(), '_') and not(starts-with(name(), '_'))])">
+      <xsl:when test="empty(z:dimensions($dot_facts))">
         <p class="darkred">
           <xsl:text>There is no information about the dimensions of terrain.</xsl:text>
         </p>
@@ -30,7 +30,7 @@
           </xsl:perform-sort>
         </xsl:variable>
         <week>
-          <xsl:for-each-group select="for $f in $sorted return $f/*[contains(name(), '_') and not(starts-with(name(), '_'))]" group-by="name()">
+          <xsl:for-each-group select="for $f in $sorted return z:dimensions($f)" group-by="name()">
             <xsl:copy-of select="current-group()[last()]"/>
           </xsl:for-each-group>
         </week>
@@ -71,7 +71,7 @@
         </tr>
       </thead>
       <tbody>
-        <xsl:for-each select="distinct-values($dot_facts/*[contains(name(), '_') and not(starts-with(name(), '_'))]/name())">
+        <xsl:for-each select="distinct-values(z:dimensions($dot_facts)/name())">
           <xsl:sort select="." data-type="text"/>
           <xsl:variable name="n" select="."/>
           <tr>
@@ -89,4 +89,8 @@
       </tbody>
     </table>
   </xsl:template>
+  <xsl:function name="z:dimensions" as="element()*">
+    <xsl:param name="facts" as="element(f)*"/>
+    <xsl:sequence select="$facts/*[contains(name(), '_') and not(starts-with(name(), '_')) and normalize-space(z:value(.)) != '']"/>
+  </xsl:function>
 </xsl:stylesheet>
