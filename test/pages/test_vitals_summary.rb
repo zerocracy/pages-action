@@ -24,6 +24,16 @@ class TestVitalsSummary < Minitest::Test
     assert_includes(html, '+4.3 average points per task, 13 total points earned, 2 contributors.')
   end
 
+  def test_counts_contributors_with_only_a_login_in_the_summary_and_on_the_page
+    summary, html = render_summary(
+      '<f><when>2026-11-01T00:00:00Z</when><award>5</award><who>2</who></f>' \
+      '<f><when>2026-11-02T00:00:00Z</when><award>3</award><who_name>jeff</who_name></f>' \
+      '<f><when>2026-11-03T00:00:00Z</when><award>2</award><who_name>Jeff</who_name></f>'
+    )
+    assert_equal(2, summary.fetch('contributors'))
+    assert_includes(html, '10 total points earned, 2 contributors.')
+  end
+
   def test_rounds_a_negative_average_like_the_page
     summary, html = render_summary(
       '<f><when>2026-11-01T00:00:00Z</when><award>-1</award><who>1</who></f>' \

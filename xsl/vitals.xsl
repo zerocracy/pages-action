@@ -86,7 +86,7 @@
     <xsl:param name="area" as="xs:string"/>
     <xsl:param name="param" as="xs:string"/>
     <xsl:param name="default" as="xs:string"/>
-    <xsl:variable name="a" select="$fb/f[what='pmp' and area=$area and *[name()=$param]][1]"/>
+    <xsl:variable name="a" select="$fb/f[what='pmp' and (area/v | area[not(v)])=$area and *[name()=$param]][1]"/>
     <xsl:choose>
       <xsl:when test="$a">
         <xsl:variable name="v" select="z:value($a/*[name()=$param][1])"/>
@@ -148,13 +148,15 @@
     <xsl:variable name="since" select="xs:dateTime($today) - xs:dayTimeDuration('P256D')"/>
     <xsl:variable name="facts" select="$fb/f[z:when(when) &gt; $since and z:when(when) &lt;= xs:dateTime($today) and award]"/>
     <xsl:variable name="count" select="count($facts)" as="xs:integer"/>
+    <xsl:variable name="names" select="$facts[not(who)]/who_name[normalize-space(.) != '']"/>
+    <xsl:variable name="contributors" select="count(distinct-values($facts/who)) + count(distinct-values($names, $login-collation))" as="xs:integer"/>
     <xsl:variable name="avg" as="xs:double" select="if ($count = 0) then xs:double('0') else sum($facts/award) div $count"/>
     <xsl:if test="$summary-output != ''">
       <xsl:result-document href="{encode-for-uri($summary-output)}" method="json" version="3.0" indent="yes">
         <xsl:map>
           <xsl:map-entry key="'average_award'" select="z:rounded($avg, 10)"/>
           <xsl:map-entry key="'total_award'" select="round-half-to-even(sum($facts/award))"/>
-          <xsl:map-entry key="'contributors'" select="count(distinct-values($facts/who))"/>
+          <xsl:map-entry key="'contributors'" select="$contributors"/>
           <xsl:map-entry key="'count'" select="$count"/>
           <xsl:map-entry key="'since'" select="string($since)"/>
           <xsl:map-entry key="'until'" select="string(xs:dateTime($today))"/>
@@ -181,8 +183,7 @@
           <xsl:text> average points per task, </xsl:text>
           <xsl:value-of select="format-number(sum($facts/award), '0')"/>
           <xsl:text> total points earned, </xsl:text>
-          <xsl:variable name="names" select="$facts[not(who)]/who_name[normalize-space(.) != '']"/>
-          <xsl:value-of select="z:counted(count(distinct-values($facts/who)) + count(distinct-values($names)), 'contributor')"/>
+          <xsl:value-of select="z:counted($contributors, 'contributor')"/>
           <xsl:text>.</xsl:text>
         </xsl:variable>
         <meta name="description" content="{$description}"/>
