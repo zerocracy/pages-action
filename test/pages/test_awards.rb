@@ -11,6 +11,26 @@ require 'qbash'
 require_relative '../test__helper'
 
 class TestAwards < Minitest::Test
+  def test_combines_login_case_variants_in_awards_and_reconciliations
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><who_name>Alice</who_name><award>3</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f>
+          <f><who_name>alice</who_name><award>5</award><is_human>1</is_human><when>2024-06-02T00:00:00Z</when></f>
+          <f><what>reconciliation</what><who_name>ALICE</who_name><when>2024-06-03T00:00:00Z</when>
+             <since>2024-05-31T00:00:00Z</since><awarded>0</awarded><payout>0</payout><balance>10</balance></f>
+        </fb>
+      XML
+      'today' => '2024-06-04T00:00:00Z'
+    )
+    rows = xml.xpath('//table[@id="awards"]/tbody/tr[not(contains(@class, "sub"))]')
+    assert_equal(1, rows.size)
+    assert_equal('@Alice', rows.first.at_xpath('./td[2]/span/a').text)
+    assert_equal('+8', rows.first.at_xpath('./td[last()-1]').text.strip)
+    assert_equal('18', rows.first.at_xpath('./td[last()]').text.strip)
+  end
+
   def test_uses_the_first_nonblank_value_of_an_identity_name
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
