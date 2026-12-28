@@ -36,10 +36,14 @@ class TestJudgesCommand < Minitest::Test
       File.chmod(0o755, bundle)
       multiline = File.join(tools, "line\nbreak")
       File.link(binary, multiline)
+      File.link(binary, File.join(dir, 'local-probe'))
       [dir, work].each { |location| File.write(File.join(location, 'literal-match'), '') }
       logs = File.join(dir, 'calls')
       action = File.expand_path('..', __dir__)
-      commands = [binary, 'judge tools/probe', multiline, 'env probe', "env\nprobe", "probe\nliteral-*\t$(pwd)", nil]
+      commands = [
+        binary, 'judge tools/probe', multiline, 'env probe', "env\nprobe", "probe\nliteral-*\t$(pwd)",
+        './local-probe literal-* $(pwd)', nil
+      ]
       commands.each do |command|
         File.write(logs, '')
         out, status = Open3.capture2e(
