@@ -17,12 +17,11 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: ruby/setup-ruby@v1.348.0
+      - uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: 4.0.10
           bundler-cache: true
       - run: bundle config set --global path "$(pwd)/vendor/bundle"
-      - run: make install
       - run: |
           bundle exec judges --verbose eval test.fb " \
             f = \$fb.insert; \

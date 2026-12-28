@@ -18,11 +18,33 @@ function qo_line_controls(controls, data) {
     option.textContent = dataset.label;
     selector.add(option);
   }
+  const table = controls.querySelector('table');
+  const points = () => {
+    if (!table) { return; }
+    const dataset = data.datasets[selector.selectedIndex];
+    table.caption.textContent = `Values for ${dataset.label}`;
+    const body = table.tBodies[0];
+    body.replaceChildren();
+    dataset.data.forEach((value, index) => {
+      const row = body.insertRow();
+      const date = document.createElement('th');
+      date.scope = 'row';
+      date.textContent = 'Week containing ' + (data.fullDates?.[index] ?? data.labels[index]);
+      row.appendChild(date);
+      row.insertCell().textContent = value ?? 'No observation';
+    });
+  };
   const sync = (chart) => { visible.checked = chart.isDatasetVisible(selector.selectedIndex); };
   return {
     id: 'lineControls',
     afterInit(chart) {
-      selector.addEventListener('change', () => sync(chart));
+      const first = data.datasets.findIndex((_dataset, index) => chart.isDatasetVisible(index));
+      if (first >= 0) { selector.selectedIndex = first; }
+      points();
+      selector.addEventListener('change', () => {
+        sync(chart);
+        points();
+      });
       visible.addEventListener('change', () => {
         chart.setDatasetVisibility(selector.selectedIndex, visible.checked);
         chart.update();
@@ -42,11 +64,31 @@ function qo_render(canvas, data) {
   const ctx = document.getElementById(canvas);
   ctx.parentNode.style.height = '10em';
   const controls = document.getElementById(`${canvas}-lines`);
+  const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const plugins = controls && data.datasets.length ? [qo_line_controls(controls, data)] : [];
+  if (motion) {
+    let onChange;
+    plugins.push({
+      id: 'motionPreference',
+      afterInit(chart) {
+        onChange = ({ matches }) => {
+          chart.stop();
+          chart.options.animation = matches ? false : Chart.defaults.animation;
+          chart.update('none');
+        };
+        motion.addEventListener('change', onChange);
+      },
+      afterDestroy() {
+        motion.removeEventListener('change', onChange);
+      }
+    });
+  }
   new Chart(ctx, {
     type: 'line',
-    plugins: controls && data.datasets.length ? [qo_line_controls(controls, data)] : [],
+    plugins,
     data: data,
     options: {
+      animation: motion?.matches ? false : undefined,
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
@@ -55,6 +97,14 @@ function qo_render(canvas, data) {
         },
         tooltip: {
           callbacks: {
+            label: function(item) {
+              const value = item.parsed.y;
+              const notation = String(value).includes('e') ? 'scientific' : 'standard';
+              const text = value?.toLocaleString(item.chart.options.locale, {
+                maximumSignificantDigits: 17, notation
+              }) ?? 'No observation';
+              return item.dataset.label ? `${item.dataset.label}: ${text}` : text;
+            },
             title: function(items) {
               if (data.fullDates) {
                 return data.fullDates[items[0].dataIndex];
