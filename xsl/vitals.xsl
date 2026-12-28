@@ -85,7 +85,7 @@
     <xsl:param name="area" as="xs:string"/>
     <xsl:param name="param" as="xs:string"/>
     <xsl:param name="default" as="xs:string"/>
-    <xsl:variable name="a" select="$fb/f[what='pmp' and area=$area and *[name()=$param]][1]"/>
+    <xsl:variable name="a" select="$fb/f[what='pmp' and (area/v | area[not(v)])=$area and *[name()=$param]][1]"/>
     <xsl:choose>
       <xsl:when test="$a">
         <xsl:variable name="v" select="z:value($a/*[name()=$param][1])"/>
@@ -167,7 +167,7 @@
           <xsl:text> average points per task, </xsl:text>
           <xsl:value-of select="format-number(sum($facts/award), '0')"/>
           <xsl:text> total points earned, </xsl:text>
-          <xsl:value-of select="z:counted(count(distinct-values(for $fact in $facts[who or (not(who) and normalize-space(who_name) != '')] return z:account-key($fact))), 'contributor')"/>
+          <xsl:value-of select="z:counted(count(distinct-values(for $fact in $facts[who or (not(who) and normalize-space(who_name) != '')] return z:account-key($fact), $login-collation)), 'contributor')"/>
           <xsl:text>.</xsl:text>
         </xsl:variable>
         <meta name="description" content="{$description}"/>
@@ -216,7 +216,7 @@
         </xsl:if>
       </head>
       <body>
-        <section>
+        <div>
           <header>
             <p>
               <xsl:if test="$logo != ''">
@@ -240,7 +240,7 @@
               </p>
             </xsl:if>
           </header>
-          <article>
+          <article role="main">
             <xsl:apply-templates select="/" mode="awards"/>
             <xsl:apply-templates select="/" mode="assessment"/>
             <xsl:apply-templates select="/" mode="repositories"/>
@@ -267,10 +267,18 @@
             <xsl:if test="$ads and $latest-version != '' and $version != $latest-version">
               <p class="red">
                 <span>
-                  <xsl:text>The page was rendered by the pages-action </xsl:text>
-                  <a href="https://github.com/zerocracy/pages-action/releases/tag/{$version}">
-                    <xsl:value-of select="$version"/>
-                  </a>
+                  <xsl:text>The page was rendered by </xsl:text>
+                  <xsl:choose>
+                    <xsl:when test="$version = '0.0.0'">
+                      <xsl:text>a local build of pages-action (0.0.0)</xsl:text>
+                    </xsl:when>
+                    <xsl:otherwise>
+                      <xsl:text>the pages-action </xsl:text>
+                      <a href="https://github.com/zerocracy/pages-action/releases/tag/{$version}">
+                        <xsl:value-of select="$version"/>
+                      </a>
+                    </xsl:otherwise>
+                  </xsl:choose>
                   <xsl:text>, while the latest version is </xsl:text>
                   <a href="https://github.com/zerocracy/pages-action/releases/tag/{$latest-version}">
                     <xsl:value-of select="$latest-version"/>
@@ -397,7 +405,7 @@
               </xsl:if>
             </p>
           </footer>
-        </section>
+        </div>
       </body>
     </html>
   </xsl:template>
