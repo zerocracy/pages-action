@@ -4,11 +4,38 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'factbase/rules'
 require 'fbe/fb'
 require 'fbe/octo'
 require_relative '../test__helper'
+require 'webmock/minitest'
 
 class TestCopyRepoNames < Minitest::Test
+  def test_retains_the_previous_details_when_a_replacement_write_fails
+    fb = Factbase.new
+    [12_345, 67_890].each do |id|
+      fb.insert.repository = id
+      previous = fb.insert
+      previous._id = id
+      previous._job = 19
+      previous.what = 'repo-details'
+      previous.repository = id
+      previous.repository_name = "sample/previous-#{id}"
+      previous.stars = 8
+    end
+    second = fb.query('(and (eq what "repo-details") (eq repository 67890))')
+    before = second.each.first.to_s
+    guarded = Factbase::Rules.new(fb, '(not (and (eq repository 67890) (eq repository_name "yegor256/test")))')
+    options = { 'testing' => true, 'job_id' => '20' }
+    error = assert_raises(ArgumentError) { load_it('copy-repo-names', guarded, options) }
+    assert_includes(error.message, "doesn't match")
+    first = fb.query('(and (eq what "repo-details") (eq repository 12345))')
+    assert_equal([['yegor256/test', 20]], first.each.map { |record| [record.repository_name, record._job] })
+    assert_equal([before], second.each.map(&:to_s))
+    load_it('copy-repo-names', fb, options)
+    assert_equal(['yegor256/test'], second.each.map(&:repository_name))
+  end
+
   def test_copies_each_repository_referenced_by_one_fact
     fb = Factbase.new
     fact = fb.insert
@@ -19,6 +46,28 @@ class TestCopyRepoNames < Minitest::Test
     load_it('copy-repo-names', fb, 'testing' => true)
     ids = fb.query('(eq what "repo-details")').each.map(&:repository)
     assert_equal([12_345, 67_890], ids.sort)
+  end
+
+  def test_prunes_an_imported_cache_without_a_fact_id
+    fb = Factbase.new
+    detail = fb.insert
+    detail.what = 'repo-details'
+    detail.repository = 12_345
+    load_it('copy-repo-names', fb, 'testing' => true)
+    assert_empty(fb.query('(eq what "repo-details")').each.to_a)
+  end
+
+  def test_never_deletes_an_unrelated_fact_with_the_same_imported_id
+    fb = Factbase.new
+    award = fb.insert
+    award.what = 'award'
+    award._id = 42
+    detail = fb.insert
+    detail.what = 'repo-details'
+    detail._id = 42
+    detail.repository = 12_345
+    load_it('copy-repo-names', fb, 'testing' => true)
+    assert_equal([42], fb.query('(eq what "award")').each.map(&:_id))
   end
 
   def test_removes_cached_details_after_the_last_source_reference_disappears
@@ -37,6 +86,21 @@ class TestCopyRepoNames < Minitest::Test
     fb.query('(eq what "award")').delete!
     load_it('copy-repo-names', fb, 'testing' => true)
     assert_empty(details.call)
+  end
+
+  def test_skips_invalid_repository_ids_without_losing_the_valid_ones
+    fb = Factbase.new
+    invalid = ['missing-owner', 'acme/project', 0, -1]
+    [111, *invalid, 222].each do |id|
+      fact = fb.insert
+      fact.where = 'github'
+      fact.repository = id
+    end
+    log = Loog::Buffer.new(level: Logger::WARN)
+    load_it('copy-repo-names', fb, { 'testing' => true }, log)
+    ids = fb.query('(eq what "repo-details")').each.map(&:repository)
+    assert_equal([111, 222], ids.sort)
+    invalid.each { |id| assert_includes(log.to_s, id.inspect) }
   end
 
   def test_refreshes_existing_repository_details
@@ -99,6 +163,24 @@ class TestCopyRepoNames < Minitest::Test
     details = fb.query('(eq what "repo-details")').each.to_a
     assert_equal([111], details.map(&:repository), fb.to_json)
     assert_equal('yegor256/first', details.first.repository_name, fb.to_json)
+  end
+
+  def test_stops_the_scan_after_a_secondary_rate_limit
+    assert_stops_on_limit(403)
+  end
+
+  def test_stops_the_scan_after_a_too_many_requests_status
+    assert_stops_on_limit(429)
+  end
+
+  def test_keeps_scanning_after_a_repository_specific_forbidden_response
+    fb = Factbase.new
+    [222, 333].each { |id| fb.insert.repository = id }
+    stub_github('https://api.github.com/rate_limit', body: { rate: { limit: 5000, remaining: 4000 } })
+    stub_github('https://api.github.com/repositories/222', status: 403, body: { message: 'Resource not accessible' })
+    stub_github('https://api.github.com/repositories/333', body: { full_name: 'acme/later' })
+    load_it('copy-repo-names', fb)
+    assert_equal(['acme/later'], fb.query('(eq what "repo-details")').each.map(&:repository_name))
   end
 
   def test_skips_private_repository
@@ -242,5 +324,26 @@ class TestCopyRepoNames < Minitest::Test
       Fbe.define_singleton_method(:octo, orig)
     end
     assert_empty(fb.query('(eq what "repo-details")').each.to_a, fb.to_json)
+  end
+
+  private
+
+  def assert_stops_on_limit(status)
+    fb = Factbase.new
+    [111, 222, 333].each { |id| fb.insert.repository = id }
+    cached = fb.insert
+    cached.what = 'repo-details'
+    cached.repository = 333
+    cached.repository_name = 'acme/cached'
+    stub_github('https://api.github.com/rate_limit', body: { rate: { limit: 5000, remaining: 4000 } })
+    stub_github('https://api.github.com/repositories/111', body: { full_name: 'acme/first' })
+    limited = stub_github(
+      'https://api.github.com/repositories/222', status:, body: { message: 'You have exceeded a secondary rate limit.' }
+    )
+    later = stub_github('https://api.github.com/repositories/333', body: { full_name: 'acme/later' })
+    load_it('copy-repo-names', fb)
+    assert_requested(limited, at_least_times: 1)
+    assert_not_requested(later)
+    assert_equal(%w[acme/cached acme/first], fb.query('(eq what "repo-details")').each.map(&:repository_name).sort)
   end
 end
