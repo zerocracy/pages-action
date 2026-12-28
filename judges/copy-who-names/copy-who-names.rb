@@ -16,7 +16,7 @@ names =
   ).each.filter_map do |f|
     next if today && f['when'] && f['when'].min > today
     login = f['name'].find { |value| !value.to_s.strip.empty? }
-    [f, login] unless login.nil?
+    [f, login.to_s] unless login.nil?
   end.sort_by do |f, login|
     stamp = f['when']&.min
     [stamp.nil? ? 0 : 1, stamp || Time.at(0), login]

@@ -52,6 +52,28 @@ class TestCopyWhoNames < Minitest::Test
     assert_equal(['alice'], award['who_name'], fb.to_json)
   end
 
+  def test_copies_digit_only_logins_as_text_alongside_other_logins
+    fb = Factbase.new
+    identities =
+      [1234, 'alice'].map.with_index do |name, index|
+        identity = fb.insert
+        identity.what = 'who-has-name'
+        identity.who = 42 + index
+        identity.name = name
+        identity
+      end
+    recipients =
+      identities.map do |identity|
+        payout = fb.insert
+        payout.what = 'reconciliation'
+        payout.who = identity.who
+        payout
+      end
+    load_it('copy-who-names', fb)
+    assert_equal(%w[1234 alice], recipients.map(&:who_name))
+    assert_equal(1234, identities.first.name)
+  end
+
   def test_copies_the_name_to_a_fact_of_the_same_person
     fb = Factbase.new
     n = fb.insert
