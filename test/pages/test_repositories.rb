@@ -35,6 +35,20 @@ class TestRepositories < Minitest::Test
     assert_equal(expected, xml.xpath('//li').map { |item| item.text.strip })
   end
 
+  def test_identifies_incomplete_repository_rows_without_linking_the_github_homepage
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='repositories'/></r>",
+      '<fb><f><what>repo-details</what><repository>42</repository><stars>0</stars></f>' \
+      '<f><what>repo-details</what><repository_name> </repository_name><forks>2</forks></f>' \
+      '<f><what>repo-details</what><repository_name>org/web</repository_name></f></fb>'
+    )
+    assert_equal(['https://github.com/org/web'], xml.xpath('//li/a/@href').map(&:text))
+    rows = xml.xpath('//li').map { |row| row.text.strip }
+    assert_includes(rows, 'Repository #42 [ 0 stars ]')
+    assert_includes(rows, 'Unknown repository [ 2 forks ]')
+    assert_includes(rows, 'org/web')
+  end
+
   def test_labels_each_repository_count_with_its_own_value
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='repositories'/></r>",
