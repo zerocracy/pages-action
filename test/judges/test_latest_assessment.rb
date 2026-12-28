@@ -38,6 +38,21 @@ class TestLatestAssessment < Minitest::Test
     assert_equal(before, fb.export)
   end
 
+  def test_recognizes_equivalent_zone_suffixes_at_the_cutoff
+    %w[02:00:00+02:00 02:00:00+0200 02:00:00+02 00:00:00z].each do |time|
+      fb = Factbase.new
+      source = fb.insert
+      source.what = 'assessment'
+      source.when = "2024-06-02T#{time}"
+      source.text = 'Midnight report'
+      load_it('latest-assessment', fb, 'today' => '2024-06-02T00:00:00Z')
+      summary = fb.query('(eq what "latest-assessment")').each.first
+      assert_equal('Midnight report', summary.text, time)
+      assert_equal(Time.utc(2024, 6, 2), summary.when, time)
+      assert_equal(1, summary.total, time)
+    end
+  end
+
   def test_compares_imported_assessment_times_to_the_same_cutoff
     fb = Factbase.new
     earlier = fb.insert
@@ -109,6 +124,24 @@ class TestLatestAssessment < Minitest::Test
     assert_equal('Assessment on 2024-07-05', summaries.first.text, fb.to_json)
     assert_equal(Time.parse('2024-07-05T00:00:00Z'), summaries.first.when, fb.to_json)
     assert_equal(2, summaries.first.total, fb.to_json)
+  end
+
+  def test_uses_a_nonblank_text_value_from_the_latest_assessment
+    fb = Factbase.new
+    earlier = fb.insert
+    earlier.what = 'assessment'
+    earlier.when = Time.parse('2024-07-01T00:00:00Z')
+    earlier.text = 'Previous assessment'
+    latest = fb.insert
+    latest.what = 'assessment'
+    latest.when = Time.parse('2024-07-03T00:00:00Z')
+    latest.text = '   '
+    latest.text = 'Current assessment'
+    load_it('latest-assessment', fb, 'today' => '2024-07-05T00:00:00Z')
+    summary = fb.query('(eq what "latest-assessment")').each.first
+    assert_equal('Current assessment', summary.text)
+    assert_equal(latest.when, summary.when)
+    assert_equal(2, summary.total)
   end
 
   def test_removes_a_stale_summary_when_no_assessments_remain
