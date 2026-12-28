@@ -85,7 +85,7 @@
     <xsl:param name="area" as="xs:string"/>
     <xsl:param name="param" as="xs:string"/>
     <xsl:param name="default" as="xs:string"/>
-    <xsl:variable name="a" select="$fb/f[what='pmp' and area=$area and *[name()=$param]][1]"/>
+    <xsl:variable name="a" select="$fb/f[what='pmp' and (area/v | area[not(v)])=$area and *[name()=$param]][1]"/>
     <xsl:choose>
       <xsl:when test="$a">
         <xsl:variable name="v" select="z:value($a/*[name()=$param][1])"/>
@@ -168,7 +168,7 @@
           <xsl:value-of select="format-number(sum($facts/award), '0')"/>
           <xsl:text> total points earned, </xsl:text>
           <xsl:variable name="names" select="$facts[not(who)]/who_name[normalize-space(.) != '']"/>
-          <xsl:value-of select="z:counted(count(distinct-values($facts/who)) + count(distinct-values($names)), 'contributor')"/>
+          <xsl:value-of select="z:counted(count(distinct-values($facts/who)) + count(distinct-values($names, $login-collation)), 'contributor')"/>
           <xsl:text>.</xsl:text>
         </xsl:variable>
         <meta name="description" content="{$description}"/>
