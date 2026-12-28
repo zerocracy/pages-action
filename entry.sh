@@ -6,6 +6,14 @@ set -e -o pipefail
 
 VERSION="${PAGES_ACTION_VERSION:-0.0.0}"
 
+# Match the true spellings accepted by the GitHub Actions toolkit.
+case "${INPUT_ADLESS}" in
+    True|TRUE) INPUT_ADLESS=true ;;
+esac
+case "${INPUT_VERBOSE}" in
+    True|TRUE) INPUT_VERBOSE=true ;;
+esac
+
 if [ "${INPUT_ADLESS}" != 'true' ] && [ -z "${LATEST_VERSION}" ]; then
     echo "Checking for the latest version of zerocracy/pages-action..."
     if command -v curl >/dev/null 2>&1; then
@@ -16,7 +24,20 @@ if [ "${INPUT_ADLESS}" != 'true' ] && [ -z "${LATEST_VERSION}" ]; then
         if [ -n "${token}" ]; then
             curl_args+=(-H "Authorization: token ${token}")
         fi
-        LATEST_VERSION=$(curl "${curl_args[@]}" https://api.github.com/repos/zerocracy/pages-action/releases/latest | grep '"tag_name"' | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/' || echo "")
+        if ! LATEST_VERSION=$(
+            curl --fail "${curl_args[@]}" https://api.github.com/repos/zerocracy/pages-action/releases/latest |
+                ruby -rjson -e '
+                    begin
+                      release = JSON.parse(STDIN.read)
+                      tag = release["tag_name"] if release.is_a?(Hash)
+                      print tag if tag.is_a?(String)
+                    rescue JSON::ParserError
+                      exit 1
+                    end
+                '
+        ); then
+            LATEST_VERSION=""
+        fi
         if [ -z "${LATEST_VERSION}" ]; then
             echo "Could not fetch latest version from GitHub API"
             LATEST_VERSION=""
@@ -49,22 +70,43 @@ if [ -z "${JUDGES}" ]; then
 fi
 if [[ "${JUDGES}" == */* && -f "${JUDGES}" ]]; then
     judges_command=("${JUDGES}")
-    if [[ "${JUDGES}" != /* ]]; then
-        judges_command=("${PWD}/${JUDGES}")
-    fi
 else
     read -r -a judges_command <<< "${JUDGES//$'\n'/ }"
 fi
+if [[ "${judges_command[0]}" == */* && "${judges_command[0]}" != /* ]]; then
+    judges_command[0]="${PWD}/${judges_command[0]}"
+fi
 echo "The 'judges' gem will be started as: '${JUDGES}'"
 
-"${judges_command[@]}" --version
+# Each run of "judges" goes to the background and the script waits for it,
+# because Bash runs no trap until a foreground child exits. So a TERM or an
+# INT from a cancelled job reaches "judges" at once, and the script waits for
+# it to stop before cleaning up and exiting with the status of that signal.
+child=''
+run_judges() {
+    "${judges_command[@]}" "$@" &
+    child=$!
+    wait "${child}"
+    child=''
+}
+stop() {
+    if [ -n "${child}" ]; then
+        kill -TERM "${child}" 2>/dev/null || true
+        wait "${child}" || true
+    fi
+    exit "$1"
+}
+trap 'stop 143' TERM
+trap 'stop 130' INT
+
+run_judges --version
 
 if [ -z "${GITHUB_WORKSPACE}" ]; then
     echo 'Probably you are running this script not from GitHub Actions.'
     echo "Use 'make' instead: it configures all environment variables correctly."
     exit 1
 fi
-cd "${GITHUB_WORKSPACE}"
+CDPATH='' cd -- "${GITHUB_WORKSPACE}"
 
 case "${INPUT_URL}" in
     *\?*|*\#*)
@@ -72,7 +114,7 @@ case "${INPUT_URL}" in
         exit 1
         ;;
 esac
-if [ -n "${INPUT_URL}" ] && ! [[ "${INPUT_URL}" =~ ^[hH][tT][tT][pP][sS]?://[^/:@[:space:]][^[:space:]]*$ ]]; then
+if [ -n "${INPUT_URL}" ] && ! [[ "${INPUT_URL}" =~ ^[hH][tT][tT][pP][sS]?://([^/@[:space:]]+@)?(\[[0-9a-fA-F:.]+\]|[^/:@\[[:space:]][^/:@[:space:]]*)(:[0-9]+)?(/[^\?\#[:space:]]*)?$ ]]; then
     echo 'INPUT_URL must be an absolute URL that starts with http:// or https://' >&2
     exit 1
 fi
@@ -144,26 +186,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Each run of "judges" goes to the background and the script waits for it,
-# because Bash runs no trap until a foreground child exits. So a TERM or an
-# INT from a cancelled job reaches "judges" at once, and the script waits for
-# it to stop before cleaning up and exiting with the status of that signal.
-child=''
-run_judges() {
-    "${judges_command[@]}" "$@" &
-    child=$!
-    wait "${child}"
-    child=''
-}
-stop() {
-    if [ -n "${child}" ]; then
-        kill -TERM "${child}" 2>/dev/null || true
-        wait "${child}" || true
-    fi
-    exit "$1"
-}
-trap 'stop 143' TERM
-trap 'stop 130' INT
 echo "The staging directory is: ${staging}"
 
 name=$(basename "${INPUT_FACTBASE}")
@@ -384,6 +406,8 @@ while [[ "${url}" == */ ]]; do
 done
 if [ -z "${url}" ] && { [ -z "${GITHUB_REPOSITORY_OWNER}" ] || [ -z "${GITHUB_REPOSITORY}" ]; }; then
     echo "The 'url' parameter is empty and GITHUB_REPOSITORY is not known, the page will have no absolute links"
+elif [ -z "${url}" ] && [ -n "${GITHUB_SERVER_URL}" ] && [ "${GITHUB_SERVER_URL%/}" != 'https://github.com' ]; then
+    echo "Set the 'url' input to the published Pages address on ${GITHUB_SERVER_URL} to enable absolute links."
 elif [ -z "${url}" ]; then
     url=https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}
     repo=${GITHUB_REPOSITORY#*/}
@@ -453,6 +477,7 @@ source_facts=$(BUNDLE_GEMFILE="${SELF}/Gemfile" bundle exec ruby -rnokogiri -e '
 ' "${staging}/${name}.xml")
 css=$(cat "${SELF}/target/css/main.css")
 js=$(cat "${SELF}/${INPUT_JS_FILE:-target/js/main.js}")
+fbe=$(cd "${SELF}" && bundle info fbe | sed -nE '1s/^[[:space:]]*\*[[:space:]]+fbe[[:space:]]+\(([^)]+)\).*/\1/p') || fbe=''
 java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "-s:${staging}/${name}.rich.xml" \
     "-xsl:${SELF}/target/xsl/vitals.xsl" \
@@ -462,7 +487,7 @@ java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "latest-version=${LATEST_VERSION}" \
     "source-facts=${source_facts}" \
     "factbase-bytes=$(wc -c < "${INPUT_FACTBASE}")" \
-    "fbe=$(cd "${SELF}" && bundle info fbe | head -1 | cut -f5 -d' ' | sed s/[\(\)]//g)" \
+    "fbe=${fbe:-unavailable}" \
     "name=${name}" \
     "logo=${logo}" \
     "palette=${palette}" \
