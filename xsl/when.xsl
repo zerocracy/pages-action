@@ -4,6 +4,22 @@
 * SPDX-License-Identifier: MIT
 -->
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:z="https://www.zerocracy.com" version="2.0" exclude-result-prefixes="xs z">
+  <xsl:function name="z:instant" as="xs:dateTime?">
+    <xsl:param name="value" as="xs:string?"/>
+    <xsl:choose>
+      <!-- Factbase::ToJSON uses Ruby's UTC time representation. -->
+      <xsl:when test="ends-with($value, ' UTC') and matches($value, '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$')">
+        <xsl:sequence select="xs:dateTime(concat(substring($value, 1, 10), 'T', substring($value, 12, 8), 'Z'))"/>
+      </xsl:when>
+      <xsl:when test="not(contains($value, 'T')) and $value castable as xs:date">
+        <xsl:variable name="day" select="xs:date($value)"/>
+        <xsl:sequence select="xs:dateTime(if (exists(timezone-from-date($day))) then $day else adjust-date-to-timezone($day, xs:dayTimeDuration('PT0H')))"/>
+      </xsl:when>
+      <xsl:otherwise>
+        <xsl:sequence select="xs:dateTime($value)"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:function>
   <xsl:function name="z:when" as="xs:dateTime?">
     <!--
     Reads the moment of a fact out of its "when" property. A property of a
@@ -14,7 +30,7 @@
     at all answers with nothing, the way reading the property directly did.
     -->
     <xsl:param name="w" as="element()*"/>
-    <xsl:sequence select="min(for $v in ($w/v, $w[not(v)]) return xs:dateTime($v))"/>
+    <xsl:sequence select="min(for $v in ($w/v, $w[not(v)]) return z:instant($v))"/>
   </xsl:function>
   <xsl:function name="z:day" as="xs:string">
     <!--
