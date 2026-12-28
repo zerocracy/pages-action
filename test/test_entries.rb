@@ -31,11 +31,29 @@ class TestEntries < Minitest::Test
     end
   end
 
+  def test_hides_the_callers_hyphenated_token_from_each_entry
+    with_entries do |base|
+      write_script(base, 'entries/pass.sh', 'if printenv INPUT_GITHUB-TOKEN; then exit 1; fi')
+      out, status = run_entries(base, 'INPUT_GITHUB-TOKEN' => 'dummy')
+      assert_predicate(status, :success?, out)
+    end
+  end
+
   def test_propagates_a_discovery_failure
     with_entries do |base|
       write_script(base, 'bin/find', '/usr/bin/find "$@"; exit 13')
       out, status = run_entries(base, { 'PATH' => "#{base}/bin:#{ENV.fetch('PATH')}" })
       refute_predicate(status, :success?, out)
+    end
+  end
+
+  def test_rejects_an_entries_directory_without_shell_tests
+    with_entries do |base|
+      File.unlink(File.join(base, 'entries/pass.sh'))
+      File.write(File.join(base, 'entries/README.md'), 'Test fixtures')
+      out, status = run_entries(base)
+      refute_predicate(status, :success?, out)
+      assert_includes(out, 'No entry scripts found')
     end
   end
 
