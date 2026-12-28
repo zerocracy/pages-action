@@ -425,6 +425,17 @@ class TestVitals < Minitest::Test
     end
   end
 
+  def test_does_not_combine_unidentified_recipients_by_trimming_empty_values
+    xml = xslt(
+      <<~XSL,
+        <r missing="{z:same-login((), '')}" blank="{z:same-login('  ', '')}"
+           internal="{z:same-login('a  b', 'a b')}"/>
+      XSL
+      '<fb/>'
+    )
+    %w[missing blank internal].each { |name| assert_equal('false', xml.root[name], name) }
+  end
+
   def test_counts_the_contributors_in_the_description_by_who
     {
       '<who>1</who></f><f><when>2024-09-01T00:00:00Z</when><award>5</award><who>2</who>' => '2 contributors',
@@ -442,6 +453,38 @@ class TestVitals < Minitest::Test
         xml.xpath('//meta[@name="description"]/@content').to_s, ", #{people}.",
         "The awards of #{tail} must be counted as #{people}"
       )
+    end
+  end
+
+  def test_combines_padded_login_only_awards_in_both_the_recipient_row_and_pay
+    xml = xslt(
+      '<xsl:apply-imports/>',
+      <<~XML,
+        <fb>
+          <f><who_name>  Alice&#x9;</who_name><award>6</award><is_human>1</is_human>
+            <when>2024-06-01T08:00:00Z</when></f>
+          <f><who_name>alice</who_name><award>5</award><is_human>1</is_human>
+            <when>2024-06-01T09:00:00Z</when></f>
+          <f><what>reconciliation</what><who_name>ALICE </who_name>
+            <when>2024-06-01T07:00:00Z</when><since>2024-05-31T00:00:00Z</since>
+            <awarded>0</awarded><payout>0</payout><balance>4</balance></f>
+          <f><who>42</who><who_name> alice </who_name><award>2</award><is_human>1</is_human>
+            <when>2024-06-01T10:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T00:00:00Z', 'name' => 'demo', 'logo' => '', 'url' => '',
+      'version' => '0.7.0', 'latest-version' => '0.7.0', 'fbe' => '1', 'adless' => 'true',
+      'css-links' => '', 'js-links' => '', 'css' => '', 'js' => ''
+    )
+    rows = xml.xpath('//table[@id="awards"]/tbody/tr[td[@class="avatar"]]')
+    assert_equal(2, rows.size)
+    assert_equal(%w[+11 +2], rows.xpath('td[last()-1]').map { |cell| cell.text.strip })
+    assert_equal(['15', ''], rows.xpath('td[last()]').map { |cell| cell.text.strip })
+    assert_equal('2 awards', rows.first.at_xpath('td[2]/a').text)
+    assert_equal('https://github.com/Alice', rows.first.at_xpath('td[1]/a')['href'])
+    assert_equal('@alice', rows.last.at_xpath('td[2]/span/a').text)
+    %w[@name="description" @property="og:description"].each do |attr|
+      assert_includes(xml.at_xpath("//meta[#{attr}]")['content'], '13 total points earned, 2 contributors.')
     end
   end
 
