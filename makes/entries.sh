@@ -7,7 +7,9 @@ set -e -o pipefail
 base=$(realpath "$(dirname "$0")/..")
 
 mkdir -p "${base}/target/entries-logs"
-find "${base}/entries" -type f -name '*.sh' -print0 | while IFS= read -r -d '' script; do
+
+run_entry() {
+    local script="$1" sh log
     sh=${script#"${base}/entries/"}
     rm -rf "${base}/target/${sh}"
     mkdir -p "${base}/target/${sh}" "$(dirname "${base}/target/entries-logs/${sh}.txt")"
@@ -23,4 +25,16 @@ find "${base}/entries" -type f -name '*.sh' -print0 | while IFS= read -r -d '' s
         fi
         exit 1
     fi
-done
+}
+
+find "${base}/entries" -type f -name '*.sh' -print0 | {
+    found=false
+    while IFS= read -r -d '' script; do
+        found=true
+        run_entry "${script}"
+    done
+    if [ "${found}" = false ]; then
+        echo "No entry scripts found in ${base}/entries" >&2
+        exit 1
+    fi
+}
