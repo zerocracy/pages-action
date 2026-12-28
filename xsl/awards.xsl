@@ -4,6 +4,7 @@
 * SPDX-License-Identifier: MIT
 -->
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:z="https://www.zerocracy.com" version="2.0" exclude-result-prefixes="xs z">
+  <xsl:key name="named-awards" match="fb/f[award and where[not(v)] = 'github' and who[not(v)] and who_name[not(v) and normalize-space(.) != ''] and not(stale or tombstone)]" use="who"/>
   <xsl:variable name="login-collation" select="'http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive'"/>
   <xsl:function name="z:same-login" as="xs:boolean">
     <xsl:param name="actual" as="xs:string?"/>
@@ -321,7 +322,10 @@
                 <xsl:value-of select="substring-after($key, 'name:')"/>
               </xsl:when>
               <xsl:otherwise>
-                <xsl:for-each select="current-group()[not(when) or z:when(when) &lt;= xs:dateTime($today)]/who_name[normalize-space(.) != '']">
+                <xsl:variable name="known" select="current-group()[not(when) or z:when(when) &lt;= xs:dateTime($today)]/who_name[normalize-space(.) != '']"/>
+                <xsl:variable name="github" select="every $f in current-group() satisfies ($f/where[not(v)] = 'github' and not($f/who/v))"/>
+                <xsl:variable name="history" select="if ($github and matches($id, '^[1-9][0-9]*$')) then key('named-awards', $id)[z:when(when) &lt;= $since]/who_name else ()"/>
+                <xsl:for-each select="if ($known) then $known else $history">
                   <xsl:sort select="z:when(../when)" order="ascending"/>
                   <xsl:if test="position() = last()">
                     <xsl:value-of select="."/>

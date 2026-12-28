@@ -1021,6 +1021,65 @@ class TestAwards < Minitest::Test
     assert_includes(xml.xpath('//table[@id="awards"]//th/@title').map(&:text).join(' '), '-0001')
   end
 
+  def test_retains_the_last_known_profile_when_a_named_award_leaves_the_running_window
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><who>42</who><where>github</where><is_human>1</is_human><award>8</award>
+            <who_name>alice</who_name><when>2024-05-01T00:00:00Z</when></f>
+          <f><who>42</who><where>github</where><is_human>1</is_human><award>3</award>
+            <who_name>older</who_name><when>2024-04-01T00:00:00Z</when></f>
+          <f><who>42</who><where>github</where><is_human>1</is_human><award>1</award>
+            <who_name>retired</who_name><stale>who</stale><when>2024-05-03T00:00:00Z</when></f>
+          <f><who>42</who><where>gitlab</where><is_human>1</is_human><award>1</award>
+            <who_name>other</who_name><when>2024-05-02T00:00:00Z</when></f>
+          <f><who>42</who><where>github</where><is_human>1</is_human><award>2</award>
+            <who_name>future</who_name><when>2024-06-03T00:00:00Z</when></f>
+          <f><who>42</who><where>github</where><is_human>1</is_human><award>5</award>
+            <when>2024-06-01T00:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    row = xml.at_xpath('//tbody/tr[1]')
+    assert_equal('@alice', row.at_xpath('td[2]/span').text.strip)
+    assert_equal('https://github.com/alice', row.at_xpath('td[1]/a')['href'])
+    assert_equal('1 award', row.at_xpath('td[2]/a').text)
+    assert_equal('+5', row.at_xpath('td[last()]').text.strip)
+    assert_equal('+5', xml.at_xpath('//tfoot/tr/td[last()]').text.strip)
+  end
+
+  def test_does_not_infer_a_github_profile_from_another_provider_or_an_ambiguous_history
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><where>gitlab</where><who>42</who><who_name>alice</who_name>
+            <award>8</award><is_human>1</is_human><when>2024-05-01T00:00:00Z</when></f>
+          <f><where>gitlab</where><who>42</who>
+            <award>5</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f>
+          <f><where>github</where><who><v>42</v><v>99</v></who><who_name>bob</who_name>
+            <award>8</award><is_human>1</is_human><when>2024-05-01T00:00:00Z</when></f>
+          <f><where>github</where><who>4299</who>
+            <award>4</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f>
+          <f><where>github</where><who>7</who><who_name><v>carol</v><v>dan</v></who_name>
+            <award>8</award><is_human>1</is_human><when>2024-05-01T00:00:00Z</when></f>
+          <f><where>github</where><who>7</who>
+            <award>3</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f>
+          <f><where>github</where><who>812</who><who_name>eve</who_name>
+            <award>8</award><is_human>1</is_human><when>2024-05-01T00:00:00Z</when></f>
+          <f><where>github</where><who><v>8</v><v>12</v></who>
+            <award>2</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    rows = xml.xpath('//tbody/tr[td[@class="avatar"]]')
+    assert_equal(4, rows.size)
+    assert_empty(rows.xpath('td[@class="avatar"]/a | td[2]/span/a'))
+  end
+
   def test_shows_the_account_id_when_an_award_has_no_known_login
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
