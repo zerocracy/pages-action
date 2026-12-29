@@ -85,7 +85,7 @@
     <xsl:param name="area" as="xs:string"/>
     <xsl:param name="param" as="xs:string"/>
     <xsl:param name="default" as="xs:string"/>
-    <xsl:variable name="a" select="$fb/f[what='pmp' and area=$area and *[name()=$param]][1]"/>
+    <xsl:variable name="a" select="$fb/f[what='pmp' and (area/v | area[not(v)])=$area and *[name()=$param]][1]"/>
     <xsl:choose>
       <xsl:when test="$a">
         <xsl:variable name="v" select="z:value($a/*[name()=$param][1])"/>
@@ -144,6 +144,9 @@
     </xsl:for-each>
   </xsl:template>
   <xsl:template match="/">
+    <xsl:variable name="facts" select="$fb/f[z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P256D')) and z:when(when) &lt;= xs:dateTime($today) and award]"/>
+    <xsl:variable name="count" select="count($facts)" as="xs:integer"/>
+    <xsl:variable name="avg" as="xs:double" select="if ($count = 0) then xs:double('0') else sum($facts/award) div $count"/>
     <xsl:text disable-output-escaping="yes">&lt;!DOCTYPE html&gt;</xsl:text>
     <html lang="en">
       <xsl:attribute name="class">
@@ -153,9 +156,6 @@
         <meta charset="UTF-8"/>
         <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
         <xsl:variable name="description">
-          <xsl:variable name="facts" select="$fb/f[z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P256D')) and z:when(when) &lt;= xs:dateTime($today) and award]"/>
-          <xsl:variable name="count" select="count($facts)" as="xs:integer"/>
-          <xsl:variable name="avg" as="xs:double" select="if ($count = 0) then xs:double('0') else sum($facts/award) div $count"/>
           <xsl:text>The "</xsl:text>
           <xsl:value-of select="$name"/>
           <xsl:text>" product</xsl:text>
@@ -167,7 +167,8 @@
           <xsl:text> average points per task, </xsl:text>
           <xsl:value-of select="format-number(sum($facts/award), '0')"/>
           <xsl:text> total points earned, </xsl:text>
-          <xsl:value-of select="z:counted(count(distinct-values($facts/who)), 'contributor')"/>
+          <xsl:variable name="names" select="$facts[not(who)]/who_name[normalize-space(.) != '']"/>
+          <xsl:value-of select="z:counted(count(distinct-values($facts/who)) + count(distinct-values($names, $login-collation)), 'contributor')"/>
           <xsl:text>.</xsl:text>
         </xsl:variable>
         <meta name="description" content="{$description}"/>
@@ -180,7 +181,9 @@
         </meta>
         <meta property="og:type" content="website"/>
         <xsl:if test="$url != ''">
-          <meta property="og:url" content="{$url}/{$name}-vitals.html"/>
+          <xsl:variable name="report-url" select="concat($url, '/', $name, '-vitals.html')"/>
+          <meta property="og:url" content="{$report-url}"/>
+          <link rel="canonical" href="{$report-url}"/>
         </xsl:if>
         <xsl:if test="$ads">
           <meta property="og:image" content="https://www.zerocracy.com/og/vitals.png"/>
@@ -207,12 +210,14 @@
         <xsl:call-template name="script-with-cdata">
           <xsl:with-param name="content" select="$js"/>
         </xsl:call-template>
-        <style>
-          <xsl:value-of select="$css" disable-output-escaping="no"/>
-        </style>
+        <xsl:if test="normalize-space($css) != ''">
+          <style>
+            <xsl:value-of select="$css" disable-output-escaping="no"/>
+          </style>
+        </xsl:if>
       </head>
       <body>
-        <section>
+        <div>
           <header>
             <p>
               <xsl:if test="$logo != ''">
@@ -236,7 +241,7 @@
               </p>
             </xsl:if>
           </header>
-          <article>
+          <article role="main">
             <xsl:apply-templates select="/" mode="awards"/>
             <xsl:apply-templates select="/" mode="assessment"/>
             <xsl:apply-templates select="/" mode="repositories"/>
@@ -263,10 +268,18 @@
             <xsl:if test="$ads and $latest-version != '' and $version != $latest-version">
               <p class="red">
                 <span>
-                  <xsl:text>The page was rendered by the pages-action </xsl:text>
-                  <a href="https://github.com/zerocracy/pages-action/releases/tag/{$version}">
-                    <xsl:value-of select="$version"/>
-                  </a>
+                  <xsl:text>The page was rendered by </xsl:text>
+                  <xsl:choose>
+                    <xsl:when test="$version = '0.0.0'">
+                      <xsl:text>a local build of pages-action (0.0.0)</xsl:text>
+                    </xsl:when>
+                    <xsl:otherwise>
+                      <xsl:text>the pages-action </xsl:text>
+                      <a href="https://github.com/zerocracy/pages-action/releases/tag/{$version}">
+                        <xsl:value-of select="$version"/>
+                      </a>
+                    </xsl:otherwise>
+                  </xsl:choose>
                   <xsl:text>, while the latest version is </xsl:text>
                   <a href="https://github.com/zerocracy/pages-action/releases/tag/{$latest-version}">
                     <xsl:value-of select="$latest-version"/>
@@ -378,7 +391,7 @@
               </p>
             </xsl:if>
             <p>
-              <img src="{$name}-badge.svg" alt="Discipline badge"/>
+              <img src="{$name}-badge.svg" alt="Discipline: {z:badge-label(z:rounded($avg, 10))} average points per task"/>
               <br/>
               <xsl:text>You can use this badge in the </xsl:text>
               <code>README.md</code>
@@ -387,15 +400,13 @@
               <br/>
               <xsl:text>The higher the number, the better the discipline you maintain. </xsl:text>
               <xsl:if test="$url != ''">
-                <xsl:text>Click </xsl:text>
-                <a href="#" data-text="[![discipline]({$url}/{$name}-badge.svg)]({$url}/{$name}-vitals.html)" class="copy">
-                  <xsl:text>here</xsl:text>
-                </a>
-                <xsl:text> to copy the Markdown to the clipboard.</xsl:text>
+                <button type="button" data-text="[![discipline]({$url}/{$name}-badge.svg)]({$url}/{$name}-vitals.html)" class="copy">
+                  <xsl:text>Copy badge Markdown</xsl:text>
+                </button>
               </xsl:if>
             </p>
           </footer>
-        </section>
+        </div>
       </body>
     </html>
   </xsl:template>
