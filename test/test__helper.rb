@@ -7,7 +7,7 @@ ENV['RACK_ENV'] = 'test'
 
 require 'simplecov'
 require 'simplecov-cobertura'
-unless SimpleCov.running || ARGV.include?('--no-cov')
+unless Coverage.running? || ARGV.include?('--no-cov')
   SimpleCov.formatter = SimpleCov::Formatter::MultiFormatter.new(
     [
       SimpleCov::Formatter::HTMLFormatter,

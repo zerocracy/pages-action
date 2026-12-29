@@ -38,6 +38,8 @@ function qo_line_controls(controls, data) {
   return {
     id: 'lineControls',
     afterInit(chart) {
+      const first = data.datasets.findIndex((_dataset, index) => chart.isDatasetVisible(index));
+      if (first >= 0) { selector.selectedIndex = first; }
       points();
       selector.addEventListener('change', () => {
         sync(chart);
@@ -62,11 +64,31 @@ function qo_render(canvas, data) {
   const ctx = document.getElementById(canvas);
   ctx.parentNode.style.height = '10em';
   const controls = document.getElementById(`${canvas}-lines`);
+  const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const plugins = controls && data.datasets.length ? [qo_line_controls(controls, data)] : [];
+  if (motion) {
+    let onChange;
+    plugins.push({
+      id: 'motionPreference',
+      afterInit(chart) {
+        onChange = ({ matches }) => {
+          chart.stop();
+          chart.options.animation = matches ? false : Chart.defaults.animation;
+          chart.update('none');
+        };
+        motion.addEventListener('change', onChange);
+      },
+      afterDestroy() {
+        motion.removeEventListener('change', onChange);
+      }
+    });
+  }
   new Chart(ctx, {
     type: 'line',
-    plugins: controls && data.datasets.length ? [qo_line_controls(controls, data)] : [],
+    plugins,
     data: data,
     options: {
+      animation: motion?.matches ? false : undefined,
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
