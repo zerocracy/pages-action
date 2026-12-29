@@ -41,7 +41,7 @@ class TestCopyWhoNames < Minitest::Test
     identity = fb.insert
     identity.what = 'who-has-name'
     identity.who = 42
-    ['  ', 'alice', 'secondary'].each { |name| identity.name = name }
+    ['  ', "\u00a0", 'alice', 'secondary'].each { |name| identity.name = name }
     award = fb.insert
     award.what = 'award'
     award.when = Time.utc(2024, 6, 1)
@@ -80,6 +80,7 @@ class TestCopyWhoNames < Minitest::Test
     blank.what = 'who-has-name'
     blank.who = 42
     blank.name = '   '
+    blank.name = "\u2003"
     blank.when = Time.parse('2024-07-02T00:00:00Z')
     empty = fb.insert
     empty.what = 'who-has-name'
