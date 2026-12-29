@@ -3,7 +3,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
-require 'fbe/delete'
 require 'fbe/fb'
 require 'fbe/overwrite'
 
@@ -30,7 +29,10 @@ end
 
 %w[quantity-of-deliverables quality-of-service].each do |qo|
   facts = Fbe.fb.query("(and (eq what '#{qo}') (exists when))").each.to_a
-  facts.sort_by! { |f| f['when'].min }
+  facts.sort_by! do |f|
+    id = f['_id']&.first.to_s
+    [f['when'].min, Integer(id, 10, exception: false) || Float::INFINITY, id]
+  end
   start = {}
   facts.each do |f|
     fresh = {}
@@ -51,10 +53,7 @@ end
         (prop.start_with?('n_some_') && !fresh.key?(prop) && !f["average_#{prop.delete_prefix('n_some_')}"].nil?) ||
           (prop.start_with?('n_average_') && fresh.key?("n_some_#{prop.delete_prefix('n_average_')}"))
       end
-    unless obsolete.empty?
-      Fbe.delete(f, *obsolete)
-      f = Fbe.fb.query("(eq _id #{f._id})").each.first
-    end
+    obsolete.each { |prop| fresh[prop] = [] }
     next if fresh.empty?
     Fbe.overwrite(f, fresh)
   end
