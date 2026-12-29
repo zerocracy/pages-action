@@ -30,18 +30,23 @@ end
 return if htmls.empty?
 rendered = htmls.join
 bylaws = Fbe.fb.query('(eq what "bylaws")')
-existing = bylaws.each.to_a
+existing = bylaws.each.take(2)
 return if existing.one? && existing.first['html'] == [rendered]
-counts = existing.filter_map { |f| f['_id']&.first }.tally
-shared =
-  counts.any? do |uid, count|
-    Fbe.fb.query(Factbase::Term.new(:eq, [:_id, uid])).each.take(count + 1).size > count
+$fb.txn do |transaction|
+  fb = Fbe.fb(fb: transaction, global: {})
+  prior = transaction.query('(eq what "bylaws")')
+  counts = prior.each.filter_map { |f| f['_id']&.first }.tally
+  shared =
+    counts.any? do |uid, count|
+      fb.query(Factbase::Term.new(:eq, [:_id, uid])).each.take(count + 1).size > count
+    end
+  if shared
+    $loog.warn('Skipping refresh because a bylaws ID is shared with other facts')
+    next
   end
-if shared
-  $loog.warn('Skipping refresh because a bylaws ID is shared with other facts')
-  return
+  prior.each.with_index { |f, i| f.retiring = i } if existing.size > 1
+  prior.delete!
+  s = fb.insert
+  s.what = 'bylaws'
+  s.html = rendered
 end
-bylaws.delete!
-s = Fbe.fb.insert
-s.what = 'bylaws'
-s.html = rendered

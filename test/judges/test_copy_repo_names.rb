@@ -186,6 +186,15 @@ class TestCopyRepoNames < Minitest::Test
     begin
       load_it('copy-repo-names', fb)
       assert_empty(fb.query('(eq what "repo-details")').each.to_a, fb.to_json)
+      2.times do
+        copy = fb.insert
+        copy._id = 7
+        copy.what = 'repo-details'
+        copy.repository = 777
+        copy.repository_name = 'acme/secret-plans'
+      end
+      load_it('copy-repo-names', fb)
+      assert_empty(fb.query('(eq what "repo-details")').each.to_a, fb.to_json)
       work = fb.insert
       work._id = 7
       work.what = 'work'
