@@ -12,7 +12,7 @@
  */
 function qo_line_controls(controls, data) {
   const selector = controls.querySelector('select');
-  const listeners = new AbortController();
+  const listeners = new globalThis.AbortController();
   const visible = controls.querySelector('input');
   for (const dataset of data.datasets) {
     const option = document.createElement('option');
