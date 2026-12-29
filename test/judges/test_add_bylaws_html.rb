@@ -4,9 +4,43 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'factbase/rules'
+require 'factbase/tallied'
 require_relative '../test__helper'
 
 class TestAddBylawsHtml < Minitest::Test
+  def test_publishing_the_same_bylaws_twice_performs_no_factbase_writes
+    fb = Factbase.new
+    with_formula(fb)
+    load_it('add-bylaws-html', fb)
+    unchanged = Factbase::Tallied.new(fb)
+    load_it('add-bylaws-html', unchanged)
+    assert_predicate(unchanged.churn, :zero?, unchanged.churn.to_s)
+    fb.insert.what = 'bylaws'
+    load_it('add-bylaws-html', fb)
+    assert_equal(1, bylaws(fb))
+    assert_includes(html(fb), '<strong>10</strong>')
+  end
+
+  def test_restores_previous_bylaws_if_the_new_html_cannot_be_saved
+    fb = Factbase.new
+    with_formula(fb)
+    previous = fb.insert
+    previous.what = 'bylaws'
+    previous.html = 'original'
+    previous._job = 15
+    records = fb.query('(eq what "bylaws")')
+    before = records.each.map(&:to_s)
+    guarded = Factbase::Rules.new(fb, '(not (and (exists html) (not (eq html "original"))))')
+    error = assert_raises(ArgumentError) { load_it('add-bylaws-html', guarded) }
+    assert_includes(error.message, "doesn't match")
+    assert_equal(before, records.each.map(&:to_s))
+    load_it('add-bylaws-html', fb, { 'job_id' => '16' })
+    assert_equal(1, bylaws(fb))
+    assert_equal(16, records.each.first._job)
+    assert_includes(html(fb), '<strong>10</strong>')
+  end
+
   def test_keeps_the_bylaws_when_there_is_nothing_to_build
     fb = Factbase.new
     with_formula(fb)

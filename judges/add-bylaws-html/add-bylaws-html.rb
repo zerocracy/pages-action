@@ -27,7 +27,14 @@ props.each do |prop, q|
   htmls << Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(escape_html: true), no_intra_emphasis: true).render(md)
 end
 return if htmls.empty?
-Fbe.fb.query('(eq what "bylaws")').delete!
-s = Fbe.fb.insert
-s.what = 'bylaws'
-s.html = htmls.join
+rendered = htmls.join
+bylaws = Fbe.fb.query('(eq what "bylaws")')
+existing = bylaws.each.take(2)
+return if existing.one? && existing.first['html'] == [rendered]
+$fb.txn do |transaction|
+  fb = Fbe.fb(fb: transaction, global: {})
+  fb.query('(eq what "bylaws")').delete!
+  s = fb.insert
+  s.what = 'bylaws'
+  s.html = rendered
+end

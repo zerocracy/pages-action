@@ -8,9 +8,64 @@ require 'open3'
 require_relative '../test__helper'
 
 class TestQoRender < Minitest::Test
+  def test_disables_chart_animation_when_the_reader_prefers_reduced_motion
+    refute(rendered({}, 'configuration.options.animation ?? "default"', reduced_motion: true))
+    assert_equal('default', rendered({}, 'configuration.options.animation ?? "default"', reduced_motion: false))
+  end
+
+  def test_exposes_the_selected_chart_series_by_plotted_week
+    source = File.read(File.join(__dir__, '../../js/qo-section.js'))
+    script = <<~JS
+      const rows = [];
+      const select = { selectedIndex: 0, add() {}, addEventListener(_name, callback) { this.change = callback; } };
+      const input = { addEventListener() {} };
+      const body = {
+        replaceChildren() { rows.length = 0; },
+        insertRow() {
+          const cells = [];
+          rows.push(cells);
+          return { appendChild(cell) { cells.push(cell); }, insertCell() { const v = {}; cells.push(v); return v; } };
+        }
+      };
+      const table = { caption: {}, tBodies: [body] };
+      const controls = { querySelector: (query) => ({ select, input, table })[query] };
+      global.document = { createElement: () => ({}) };
+      #{source}
+      const data = { labels: ['7/5', '7/8'], fullDates: ['5 JUL 2024', '8 JUL 2024'], datasets: [
+        { label: 'Issue lifetime', data: [2, 3], hidden: true },
+        { label: 'Composite', data: [0, null], observationDates: ['1 JUL 2024', null] }
+      ] };
+      qo_line_controls(controls, data).afterInit({ isDatasetVisible: index => !data.datasets[index].hidden });
+      const read = () => [table.caption.textContent, rows.map(row => row.map(cell => cell.textContent))];
+      const states = [read()];
+      select.selectedIndex = 0;
+      select.change();
+      states.push(read());
+      process.stdout.write(JSON.stringify(states));
+    JS
+    out, status = Open3.capture2('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    values = JSON.parse(out)
+    first = 'Week containing 5 JUL 2024'
+    second = 'Week containing 8 JUL 2024'
+    assert_equal(['Values for Composite', [[first, 0], [second, 'No observation']]], values.first)
+    assert_equal(['Values for Issue lifetime', [[first, 2], [second, 3]]], values.last)
+  end
+
   def test_uses_the_full_date_for_the_hovered_point
     data = { labels: ['1/2', '2/3'], fullDates: ['2 JAN 2026', '3 FEB 2026'] }
     assert_equal('3 FEB 2026', title(data, { dataIndex: 1, label: '2/3' }))
+  end
+
+  def test_tooltips_distinguish_small_changes_in_the_observed_value
+    values = [0, 0.0002, -0.0002, 0.5001, 10_001.25, 1.0e-80, nil]
+    labels = rendered({}, <<~JS)
+      #{values.to_json}.map(value => configuration.options.plugins.tooltip.callbacks.label({
+        chart: { options: { locale: 'en-US' } }, dataset: { label: 'Total Issues' }, parsed: { y: value }
+      }))
+    JS
+    expected = %w[0 0.0002 -0.0002 0.5001 10,001.25 1E-80] + ['No observation']
+    assert_equal(expected.map { |value| "Total Issues: #{value}" }, labels)
   end
 
   def test_falls_back_to_the_axis_label_without_full_dates
@@ -27,16 +82,102 @@ class TestQoRender < Minitest::Test
     refute(rendered({ labels: [] }, 'configuration.options.maintainAspectRatio'))
   end
 
+  def test_keeps_the_line_selector_and_legend_visibility_in_sync
+    script = [
+      'const canvas = { parentNode: { style: {} } };',
+      'const options = [];',
+      'const select = { selectedIndex: 0, add: (o) => options.push(o.textContent) };',
+      'const checkbox = {};',
+      'for (const el of [select, checkbox]) { el.addEventListener = (name, fn) => { el[name] = fn; }; }',
+      'const controls = { hidden: true, querySelector: (q) => ({ select, input: checkbox })[q] };',
+      'global.document = { getElementById: (id) => ({ qos: canvas, "qos-lines": controls })[id],',
+      '  createElement: () => ({}) };',
+      'let chart;',
+      'global.Chart = class {',
+      '  constructor(_canvas, config) {',
+      '    chart = this; this.shown = config.data.datasets.map(d => !d.hidden);',
+      '    this.plugins = config.plugins || []; this.plugins.forEach(p => p.afterInit(this)); this.update();',
+      '  }',
+      '  isDatasetVisible(i) { return this.shown[i]; }',
+      '  setDatasetVisibility(i, visible) { this.shown[i] = visible; }',
+      '  update() { this.plugins.forEach(p => p.afterUpdate(this)); }',
+      '};',
+      File.read(File.join(__dir__, '../../js/qo-section.js')),
+      'qo_render("qos", { datasets: [{ label: "Composite" }, { label: "Build MTTR", hidden: true }] });',
+      'const result = [options, controls.hidden, checkbox.checked];',
+      'select.selectedIndex = 1; select.change?.(); result.push(checkbox.checked);',
+      'checkbox.checked = true; checkbox.change?.(); result.push(chart.shown.slice());',
+      'chart.setDatasetVisibility(1, false); chart.update(); result.push(checkbox.checked);',
+      'process.stdout.write(JSON.stringify(result));'
+    ].join("\n")
+    out, status = Open3.capture2('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    assert_equal([['Composite', 'Build MTTR'], false, true, false, [true, true], false], JSON.parse(out))
+  end
+
+  def test_updates_motion_preferences_until_the_chart_is_destroyed
+    source = File.read(File.join(__dir__, '../../js/qo-section.js'))
+    script = <<~JS
+      const canvas = { parentNode: { style: {} } };
+      const select = { selectedIndex: 0, add() {}, addEventListener() {} };
+      const checkbox = { addEventListener(_event, fn) { this.change = fn; } };
+      const controls = { querySelector: query => ({ select, input: checkbox })[query] };
+      const listeners = new Set();
+      const motion = { matches: false,
+        addEventListener(event, fn) { if (event === 'change') listeners.add(fn); },
+        removeEventListener(event, fn) { if (event === 'change') listeners.delete(fn); },
+        change(matches) { this.matches = matches; for (const fn of listeners) fn({ matches }); }
+      };
+      global.matchMedia = () => motion;
+      global.document = { createElement: () => ({}), getElementById: id => id === 'qos' ? canvas : controls };
+      let chart;
+      const events = [];
+      global.Chart = class {
+        static defaults = { animation: 'default' };
+        constructor(_ctx, config) {
+          chart = this;
+          this.options = config.options;
+          this.plugins = config.plugins;
+          this.plugins.forEach(plugin => plugin.afterInit?.(this));
+        }
+        stop() { events.push('stop'); }
+        update(mode) { events.push([mode ?? 'default', this.options.animation]); }
+        isDatasetVisible() { return true; }
+        setDatasetVisibility(index, visible) { events.push([index, visible]); }
+        destroy() { this.plugins.forEach(plugin => plugin.afterDestroy?.(this)); }
+      };
+      #{source}
+      qo_render('qos', { datasets: [{ label: 'Composite' }] });
+      events.push(listeners.size);
+      motion.change(true);
+      checkbox.checked = false;
+      checkbox.change();
+      motion.change(false);
+      chart.destroy();
+      events.push(listeners.size);
+      motion.change(true);
+      process.stdout.write(JSON.stringify(events));
+    JS
+    out, status = Open3.capture2('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    assert_equal(
+      [1, 'stop', ['none', false], [0, false], ['default', false], 'stop', %w[none default], 0],
+      JSON.parse(out)
+    )
+  end
+
   private
 
   def title(data, item)
     rendered(data, "configuration.options.plugins.tooltip.callbacks.title([#{item.to_json}])")
   end
 
-  def rendered(data, expression)
+  def rendered(data, expression, reduced_motion: false)
     script = [
       'const canvas = { style: {}, parentNode: { style: {} } };',
       "global.document = { getElementById: (id) => id === 'chart' ? canvas : null };",
+      "const reduced = #{reduced_motion};",
+      "global.matchMedia = (query) => ({ matches: reduced && query === '(prefers-reduced-motion: reduce)' });",
       'let configuration;',
       'global.Chart = class { constructor(_context, config) { configuration = config; } };',
       File.read(File.join(__dir__, '../../js/qo-section.js')),
