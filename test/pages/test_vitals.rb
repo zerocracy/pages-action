@@ -11,6 +11,23 @@ require 'webmock/minitest'
 require_relative '../test__helper'
 
 class TestVitals < Minitest::Test
+  def test_fn_pmp_matches_individual_policy_areas
+    xml = xslt(
+      '<r><xsl:value-of select="$days"/><xsl:apply-templates select="/" mode="awards"/></r>',
+      <<~XML,
+        <fb>
+          <f><what>pmp</what><area><v>scope</v><v>hr</v></area><days_of_running_balance>7</days_of_running_balance></f>
+          <f><what>pmp</what><area>hr</area><days_of_running_balance>14</days_of_running_balance></f>
+          <f><who>7</who><is_human>1</is_human><when>2024-06-01T12:00:00Z</when><award>20</award></f>
+        </fb>
+      XML
+      'today' => '2024-06-10T12:00:00Z'
+    )
+    assert_equal('7', xml.at_xpath('/r/text()').text.strip, xml)
+    assert_includes(xml.at_xpath('/r/p').text, '7 days before today', xml)
+    assert_empty(xml.xpath('//table[@id="awards"]'), xml)
+  end
+
   def test_validate_html_via_w3c
     WebMock.enable_net_connect!
     skip('not online') unless online?
@@ -26,9 +43,9 @@ class TestVitals < Minitest::Test
       output, status = Open3.capture2e('java', '-Xss4m', '-jar', jar, '--errors-only', '-', stdin_data: html)
       assert_predicate(status, :success?, output)
     rescue Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
-           SocketError, Net::OpenTimeout, Net::ReadTimeout,
-           W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
-           OpenSSL::SSL::SSLError
+      SocketError, Net::OpenTimeout, Net::ReadTimeout,
+      W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
+      OpenSSL::SSL::SSLError
       skip('W3C validator unavailable')
     end
   end
@@ -429,8 +446,8 @@ class TestVitals < Minitest::Test
   end
 
   def test_counts_awards_without_an_id_by_login_in_the_page_descriptions
-    facts = ['', '', '<who>42</who>'].map do |id|
-      "<f>#{id}<who_name>shared-login</who_name><is_human>1</is_human>" \
+    facts = [['', 'Shared-Login'], ['', 'shared-login'], ['<who>42</who>', 'shared-login']].map do |id, login|
+      "<f>#{id}<who_name>#{login}</who_name><is_human>1</is_human>" \
         '<when>2024-09-01T00:00:00Z</when><award>5</award></f>'
     end.join
     xml = xslt(
