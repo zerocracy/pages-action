@@ -645,9 +645,9 @@ class TestVitals < Minitest::Test
       raise unless e.response.code == '503'
       skip('W3C validator unavailable')
     rescue Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
-           SocketError, Net::OpenTimeout, Net::ReadTimeout,
-           W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
-           OpenSSL::SSL::SSLError
+      SocketError, Net::OpenTimeout, Net::ReadTimeout,
+      W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
+      OpenSSL::SSL::SSLError
       skip('W3C validator unavailable')
     end
   end
