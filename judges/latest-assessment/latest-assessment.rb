@@ -24,7 +24,10 @@ Fbe.fb.txn do |fb|
     matches = recorded['when'] == [stamp] && recorded['total'] == [assessments.size]
     next if matches && latest.any? { |text| recorded['text'] == [text] }
   end
-  summaries.delete!
+  if summaries.delete! != current.size
+    $loog.warn('Skipping assessment refresh because a summary ID is shared with other facts')
+    raise(Factbase::Rollback)
+  end
   next if latest.empty?
   f = fb.insert
   f.what = 'latest-assessment'
