@@ -17,7 +17,7 @@
   </xsl:function>
   <xsl:function name="z:identity-login" as="xs:string">
     <xsl:param name="identity" as="element(f)"/>
-    <xsl:sequence select="string(z:login($identity/name)[normalize-space(.) != ''])"/>
+    <xsl:sequence select="replace(string(z:login($identity/name)[normalize-space(.) != '']), '^\s+|\s+$', '')"/>
   </xsl:function>
   <xsl:variable name="configured-days" select="z:pmp('hr', 'days_of_running_balance', '28')"/>
   <!-- A numeric property can be exported as 7.0, but the duration must say P7D. -->
@@ -205,8 +205,8 @@
             <xsl:text>s</xsl:text>
           </xsl:if>
           <xsl:text> before today)</xsl:text>
-          <xsl:if test="/fb/f[award]">
-            <xsl:variable name="total" select="count(/fb/f[award])"/>
+          <xsl:variable name="total" select="count(/fb/f[award and z:when(when) &lt;= xs:dateTime($today)])"/>
+          <xsl:if test="$total &gt; 0">
             <xsl:text>, while there </xsl:text>
             <xsl:value-of select="if ($total = 1) then 'is 1 award' else concat('are ', $total, ' awards')"/>
             <xsl:text> in total</xsl:text>

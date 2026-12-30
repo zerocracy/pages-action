@@ -83,6 +83,19 @@ class TestAwards < Minitest::Test
     assert_equal('@alice', link.at_xpath('img')['alt'], xml)
   end
 
+  def test_an_imported_identity_with_padding_links_to_the_contributors_profile_and_avatar
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      '<fb><f><what>who-has-name</what><who>42</who><name>  alice-b &#x9;</name></f>' \
+      '<f><who>42</who><award>5</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f></fb>',
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    avatar = xml.at_xpath('//td[@class="avatar"]/a/img')
+    assert_equal('https://github.com/alice-b.png?size=64', avatar['src'])
+    assert_equal('@alice-b', avatar['alt'])
+    assert_equal('https://github.com/alice-b', xml.at_xpath('//td/span/a')['href'])
+  end
+
   def test_keeps_the_known_login_when_a_newer_identity_has_no_name
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -687,6 +700,18 @@ class TestAwards < Minitest::Test
     assert_equal('25', xml.xpath('/r/td').text.strip, xml)
   end
 
+  def test_counts_only_awards_known_by_the_cutoff_in_the_empty_window_message
+    template = "<r><xsl:apply-templates select='/' mode='awards'/></r>"
+    options = { 'today' => '2024-07-05T00:00:00+02:00' }
+    later = '<f><is_human>1</is_human><award>10</award><when>2024-07-04T22:00:01Z</when></f>'
+    old = '<f><is_human>1</is_human><award>7</award><when>2023-01-01T00:00:00Z</when></f>'
+    both = xslt(template, "<fb>#{old}#{later}</fb>", options)
+    assert_includes(both.xpath('//p').text, 'there is 1 award in total', both)
+    future = xslt(template, "<fb>#{later}</fb>", options)
+    assert_includes(future.xpath('//p').text, 'No awards since', future)
+    refute_includes(future.xpath('//p').text, 'in total', future)
+  end
+
   def test_says_one_day_and_one_award_without_a_plural
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -866,7 +891,7 @@ class TestAwards < Minitest::Test
     ].each do |fb|
       xml = xslt("<r><xsl:apply-templates select='/' mode='awards'/></r>", fb, 'today' => '2024-07-05T00:00:00Z')
       assert_match(/(No awards since|Since) \d{4}-\d{2}-\d{2}[ (]/, xml.to_s, xml)
-      refute_match(/\d{4}-\d{2}-\d{2}Z/, xml.xpath('//text()').text, xml)
+      refute_match(/\d{4}-\d{2}-\d{2}Z/, xml.to_s, xml)
     end
   end
 
