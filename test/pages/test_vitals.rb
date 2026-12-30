@@ -29,8 +29,7 @@ class TestVitals < Minitest::Test
   end
 
   def test_validate_html_via_w3c
-    WebMock.enable_net_connect!
-    check_vitals_html
+    WebMock.enable_net_connect! { check_vitals_html }
   end
 
   def test_validator_skips_when_the_service_is_unavailable
@@ -53,6 +52,16 @@ class TestVitals < Minitest::Test
 
   def test_validator_accepts_a_valid_document
     validate_response(200)
+  end
+
+  def test_skipping_the_validator_preserves_the_network_policy_for_the_next_test
+    WebMock.disable_net_connect!(allow_localhost: true) do
+      validation = self.class.new('test_validate_html_via_w3c')
+      validation.define_singleton_method(:online?) { false }
+      assert_predicate(validation.run, :skipped?)
+      refute(WebMock.net_connect_allowed?('https://api.github.com'))
+      assert(WebMock.net_connect_allowed?('http://localhost'))
+    end
   end
 
   def test_fn_index
@@ -489,6 +498,19 @@ class TestVitals < Minitest::Test
     assert_match(/<link rel="icon"\s+href="x"/, generate_vitals_html(adless: 'true'))
   end
 
+  def test_omits_the_logo_and_the_favicon_when_the_logo_is_empty
+    params = {
+      'today' => '2024-09-26T04:04:04Z', 'name' => 'test', 'url' => 'https://example.com', 'version' => '0.0.1',
+      'latest-version' => '0.0.1', 'fbe' => '0.0.50', 'css-links' => '', 'js-links' => '', 'css' => 'body{}',
+      'js' => '', 'adless' => 'true'
+    }
+    empty = xslt('<xsl:apply-imports/>', '<fb/>', params.merge('logo' => ''))
+    assert_empty(empty.xpath("//img[@alt='logo'] | //link[@rel='icon']"), empty)
+    given = xslt('<xsl:apply-imports/>', '<fb/>', params.merge('logo' => 'x'))
+    assert_equal(['x'], given.xpath("//img[@alt='logo']/@src").map(&:value), given)
+    assert_equal(['x'], given.xpath("//link[@rel='icon']/@href").map(&:value), given)
+  end
+
   def test_does_not_declare_a_non_svg_logo_as_svg
     html = generate_vitals_html
     refute_match(%r{<link rel="icon"[^>]*type="image/svg\+xml"}, html, html[/<link rel="icon"[^>]*>/])
@@ -653,15 +675,16 @@ class TestVitals < Minitest::Test
   end
 
   def validate_response(status, messages = [])
-    WebMock.disable_net_connect!
-    request = stub_request(:post, W3CValidators::NuValidator::MARKUP_VALIDATOR_URI)
-              .with(query: hash_including('out' => 'json'))
-              .to_return(status:, body: { messages: }.to_json, headers: { 'Content-Type' => 'application/json' })
-    define_singleton_method(:online?) { true }
-    define_singleton_method(:generate_vitals_html) { '<!doctype html><title>Vitals</title>' }
-    check_vitals_html
-  ensure
-    assert_requested(request)
+    WebMock.disable_net_connect! do
+      request = stub_request(:post, W3CValidators::NuValidator::MARKUP_VALIDATOR_URI)
+                .with(query: hash_including('out' => 'json'))
+                .to_return(status:, body: { messages: }.to_json, headers: { 'Content-Type' => 'application/json' })
+      define_singleton_method(:online?) { true }
+      define_singleton_method(:generate_vitals_html) { '<!doctype html><title>Vitals</title>' }
+      check_vitals_html
+    ensure
+      assert_requested(request)
+    end
   end
 
   def generate_vitals_html(adless: 'false', bytes: nil, latest: '0.0.2', logo: 'x', award: 14, version: '0.0.1')
