@@ -217,7 +217,7 @@ class TestCopyRepoNames < Minitest::Test
     end
     warnings = []
     logger = Object.new
-    logger.define_singleton_method(:debug) { |_msg| nil }
+    logger.define_singleton_method(:debug) { |msg| msg }
     logger.define_singleton_method(:warn) { |msg| warnings << msg }
     orig = Fbe.method(:octo)
     Fbe.define_singleton_method(:octo) { client }
@@ -249,7 +249,7 @@ class TestCopyRepoNames < Minitest::Test
     end
     warnings = []
     logger = Object.new
-    logger.define_singleton_method(:debug) { |_msg| nil }
+    logger.define_singleton_method(:debug) { |msg| msg }
     logger.define_singleton_method(:warn) { |msg| warnings << msg }
     orig = Fbe.method(:octo)
     Fbe.define_singleton_method(:octo) { client }
