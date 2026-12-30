@@ -4,7 +4,9 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'factbase/rules'
 require 'factbase/tallied'
+require 'fbe/award'
 require_relative '../test__helper'
 
 class TestAddBylawsHtml < Minitest::Test
@@ -21,6 +23,25 @@ class TestAddBylawsHtml < Minitest::Test
     assert_includes(html(fb), '<strong>10</strong>')
   end
 
+  def test_restores_previous_bylaws_if_the_new_html_cannot_be_saved
+    fb = Factbase.new
+    with_formula(fb)
+    previous = fb.insert
+    previous.what = 'bylaws'
+    previous.html = 'original'
+    previous._job = 15
+    records = fb.query('(eq what "bylaws")')
+    before = records.each.map(&:to_s)
+    guarded = Factbase::Rules.new(fb, '(not (and (exists html) (not (eq html "original"))))')
+    error = assert_raises(ArgumentError) { load_it('add-bylaws-html', guarded) }
+    assert_includes(error.message, "doesn't match")
+    assert_equal(before, records.each.map(&:to_s))
+    load_it('add-bylaws-html', fb, { 'job_id' => '16' })
+    assert_equal(1, bylaws(fb))
+    assert_equal(16, records.each.first._job)
+    assert_includes(html(fb), '<strong>10</strong>')
+  end
+
   def test_keeps_the_bylaws_when_there_is_nothing_to_build
     fb = Factbase.new
     with_formula(fb)
@@ -32,6 +53,41 @@ class TestAddBylawsHtml < Minitest::Test
     with_formula(fb)
     load_it('add-bylaws-html', fb)
     assert_equal(1, bylaws(fb), fb.to_json)
+  end
+
+  def test_publishes_formulas_with_comments_before_the_award_operator
+    fb = Factbase.new
+    policy = fb.insert
+    policy.what = 'pmp'
+    policy.area = 'hr'
+    policy.first_bonus = "# Adopted in May\n  # Updated in June\n(award (give 10 'first'))"
+    policy.second_bonus = "( # Bonus formula\n award (give 20 'second'))"
+    policy.note = "# (award (give 30 'retired'))\nThe old bonus is retired."
+    policy.current_bonus = "(award (explain 'See #154') (give 40 'current'))"
+    assert_equal(10, Fbe::Award.new(policy.first_bonus).bill.points)
+    assert_equal(20, Fbe::Award.new(policy.second_bonus).bill.points)
+    load_it('add-bylaws-html', fb)
+    rendered = html(fb)
+    assert_includes(rendered, '<strong>10</strong>')
+    assert_includes(rendered, '<strong>20</strong>')
+    refute_includes(rendered, '<strong>30</strong>')
+    assert_includes(rendered, 'See #154')
+  end
+
+  def test_replaces_the_published_bylaws_when_the_only_new_rule_starts_with_a_comment
+    fb = Factbase.new
+    with_formula(fb)
+    load_it('add-bylaws-html', fb)
+    assert_includes(html(fb), '<strong>10</strong>')
+    fb.query('(eq what "pmp")').delete!
+    policy = fb.insert
+    policy.what = 'pmp'
+    policy.area = 'hr'
+    policy.hr_bonus = "# New rate from June\n(award (give 25 'for a review'))"
+    load_it('add-bylaws-html', fb)
+    assert_equal(1, bylaws(fb))
+    assert_includes(html(fb), '<strong>25</strong>')
+    refute_includes(html(fb), '<strong>10</strong>')
   end
 
   def test_renders_award_formulas_with_indented_operators
@@ -70,6 +126,18 @@ class TestAddBylawsHtml < Minitest::Test
     load_it('add-bylaws-html', fb, {}, log)
     assert_includes(html(fb), '<strong>10</strong>', fb.to_json)
     assert_includes(log.to_s, 'hr_incomplete')
+  end
+
+  def test_a_markdown_image_keeps_the_bylaws_well_formed_in_the_report
+    fb = Factbase.new
+    rule = fb.insert
+    rule.what = 'pmp'
+    rule.area = 'hr'
+    rule.hr_bonus = '(award (explain "See ![scale](https://example.org/scale.png)") (give 10 "for reviews"))'
+    load_it('add-bylaws-html', fb)
+    xml = Nokogiri::XML("<columns>#{html(fb)}</columns>", &:strict)
+    assert_equal('https://example.org/scale.png', xml.at_xpath('/columns/p/img[@alt="scale"]')['src'])
+    assert_equal('10', xml.at_xpath('/columns/p/strong').text)
   end
 
   def test_skips_a_formula_that_cannot_be_rendered
