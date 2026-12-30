@@ -41,6 +41,37 @@ class TestPublish < Minitest::Test
     end
   end
 
+  def test_republishes_a_product_two_suffixes_away_from_another
+    Dir.mktmpdir do |output|
+      message, status = publish(output, 'foo', 'base')
+      assert_predicate(status, :success?, message)
+      base = files(output)
+      message, status = publish(output, 'foo-vitals-vitals', 'old')
+      assert_predicate(status, :success?, message)
+      message, status = publish(output, 'foo-vitals-vitals', 'new')
+      assert_predicate(status, :success?, message)
+      current = files(output)
+      assert_equal(base, current.slice(*base.keys))
+      assert_equal('new', current.fetch('foo-vitals-vitals.html'))
+      assert_equal('new', current.fetch('foo-vitals-vitals-vitals.html'))
+    end
+  end
+
+  def test_recognizes_the_immediate_owner_of_a_repeated_suffix
+    Dir.mktmpdir do |output|
+      owner = 'foo-vitals'
+      other = 'foo-vitals-vitals'
+      message, status = publish(output, owner, 'original')
+      assert_predicate(status, :success?, message)
+      before = files(output)
+      message, status = publish(output, other, 'replacement')
+      refute_predicate(status, :success?, message)
+      assert_includes(message, File.join(output, 'foo-vitals-vitals.html'))
+      assert_includes(message, owner.inspect)
+      assert_equal(before, files(output))
+    end
+  end
+
   def test_checks_for_directories_before_replacing_existing_files
     Dir.mktmpdir do |output|
       html = File.join(output, 'foo.html')
