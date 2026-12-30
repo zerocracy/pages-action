@@ -4,7 +4,9 @@
 # SPDX-License-Identifier: MIT
 
 require 'fbe/fb'
+require 'time'
 
+today = Time.parse($options.today) unless $options.today.nil?
 names =
   Fbe.fb.query(
     '(and
@@ -12,7 +14,9 @@ names =
       (exists who)
       (exists name))'
   ).each.filter_map do |f|
+    next if today && f['when'] && f['when'].min > today
     login = f['name'].find { |value| !value.to_s.strip.empty? }
+    login = login.strip if login.is_a?(String)
     [f, login] unless login.nil?
   end.sort_by do |f, login|
     stamp = f['when']&.min

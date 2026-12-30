@@ -3,33 +3,29 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'fbe/delete'
 require 'fbe/fb'
 
-common =
-  "
-  (eq what 'earned-value')
-  (exists when)
-  (exists ev)
-  "
-
-Fbe.fb.query(
+facts = Fbe.fb.query(
   "
   (and
-    #{common}
-    (exists ac)
-    (absent n_cpi))
+    (eq what 'earned-value')
+    (exists when)
+    (exists ev)
+    (or (exists ac) (exists pv)))
   "
-).each do |f|
-  f.n_cpi = (f.ev.to_r / f.ac).to_f unless f.ac.zero?
-end
-
-Fbe.fb.query(
-  "
-  (and
-    #{common}
-    (exists pv)
-    (absent n_spi))
-  "
-).each do |f|
-  f.n_spi = (f.ev.to_r / f.pv).to_f unless f.pv.zero?
+).each.to_a
+indices = { 'ac' => 'n_cpi', 'pv' => 'n_spi' }
+facts.each do |f|
+  obsolete = []
+  indices.each do |amount, index|
+    denominator = f[amount]&.first
+    next if denominator.nil?
+    if denominator.is_a?(Numeric) && denominator.zero?
+      obsolete << index if f['_id'] && f[index]
+    elsif f[index].nil?
+      f.public_send("#{index}=", (f.ev.to_r / denominator).to_f)
+    end
+  end
+  Fbe.delete(f, *obsolete) unless obsolete.empty?
 end
