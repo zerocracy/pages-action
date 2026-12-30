@@ -25,6 +25,7 @@ names =
     stamp = f['when']&.filter_map { |value| moment(value) }&.min
     next if today && stamp && stamp > today
     login = f['name'].find { |value| !value.to_s.strip.empty? }
+    login = login.strip if login.is_a?(String)
     [f.who, login, stamp] unless login.nil?
   end.sort_by do |_who, login, stamp|
     [stamp.nil? ? 0 : 1, stamp || Time.at(0), login]
