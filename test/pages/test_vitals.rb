@@ -11,6 +11,26 @@ require 'webmock/minitest'
 require_relative '../test__helper'
 
 class TestVitals < Minitest::Test
+  def test_counts_each_resolved_login_once_in_the_page_descriptions
+    xml = xslt(
+      '<xsl:apply-imports/>',
+      <<~XML,
+        <fb>
+          <f><who_name><v>alice</v><v>former</v></who_name><award>5</award><is_human>1</is_human>
+            <when>2024-06-01T00:00:00Z</when></f>
+          <f><who_name>alice</who_name><award>3</award><is_human>1</is_human><when>2024-06-02T00:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-05T00:00:00Z', 'name' => 'test', 'logo' => 'x', 'url' => 'https://example.com',
+      'version' => '0.0.1', 'latest-version' => '0.0.1', 'fbe' => '0.0.50', 'adless' => 'false',
+      'css-links' => '', 'js-links' => '', 'css' => '', 'js' => ''
+    )
+    assert_equal(['@alice'], xml.xpath('//table[@id="awards"]/tbody/tr/td[2]/span/a').map(&:text))
+    %w[@name="description" @property="og:description"].each do |attr|
+      assert_includes(xml.at_xpath("//meta[#{attr}]")['content'], '8 total points earned, 1 contributor.')
+    end
+  end
+
   def test_fn_pmp_matches_individual_policy_areas
     xml = xslt(
       '<r><xsl:value-of select="$days"/><xsl:apply-templates select="/" mode="awards"/></r>',
@@ -346,9 +366,31 @@ class TestVitals < Minitest::Test
   def test_moves_the_project_name_away_only_from_the_logo
     f = File.join(__dir__, '../../target/css/main.css')
     skip("File not found:  #{f}") unless File.exist?(f)
-    css = File.read(f).gsub(/\s+/, '')
-    assert_includes(css, 'headerimg+span{margin-left:1em}', css)
-    refute_match(/headerspan\{[^}]*margin-left/, css, css)
+    css = File.read(f)
+    assert_match(/header\s+img\s*\+\s*h1\s*\{[^}]*margin-left:\s*1em/, css)
+    refute_match(/header\s+span\s*\{/, css, css)
+    rule = css[/header\s+h1\s*\{([^}]*)\}/, 1].to_s.split(';').map { |d| d.gsub(/\s*:\s*/, ':').strip }
+    refute(rule.any? { |d| d.start_with?('margin-left') }, css)
+    assert_includes(rule, 'border-radius:.2em', css)
+    assert_includes(rule, 'display:inline', css)
+    assert_includes(rule, 'font-size:2em', css)
+    assert_includes(rule, 'font-weight:bolder', css)
+    assert_includes(rule, 'padding:0 .2em', css)
+    assert_includes(rule, 'vertical-align:middle', css)
+  end
+
+  def test_prints_the_project_name_as_the_only_h1
+    html = Nokogiri::HTML(generate_vitals_html)
+    assert_equal(1, html.xpath('//h1').size, html.to_s)
+    assert_equal('test', html.xpath('//header/h1').text.strip, html.to_s)
+    assert_empty(html.xpath('//p/h1'), html.to_s)
+    assert_equal('similar report', html.xpath('//header/h1/following-sibling::p/a').text, html.to_s)
+  end
+
+  def test_renders_the_heading_without_a_logo
+    html = Nokogiri::HTML(generate_vitals_html(logo: ''))
+    assert_equal('test', html.xpath('//header/h1').text.strip, html.to_s)
+    assert_empty(html.xpath('//header/img'), html.to_s)
   end
 
   def test_css_links_allow_pipe_in_url
@@ -434,6 +476,17 @@ class TestVitals < Minitest::Test
     end
   end
 
+  def test_does_not_combine_unidentified_recipients_by_trimming_empty_values
+    xml = xslt(
+      <<~XSL,
+        <r missing="{z:same-login((), '')}" blank="{z:same-login('  ', '')}"
+           internal="{z:same-login('a  b', 'a b')}"/>
+      XSL
+      '<fb/>'
+    )
+    %w[missing blank internal].each { |name| assert_equal('false', xml.root[name], name) }
+  end
+
   def test_counts_the_contributors_in_the_description_by_who
     {
       '<who>1</who></f><f><when>2024-09-01T00:00:00Z</when><award>5</award><who>2</who>' => '2 contributors',
@@ -454,23 +507,35 @@ class TestVitals < Minitest::Test
     end
   end
 
-  def test_counts_each_resolved_login_once_in_the_page_descriptions
+  def test_combines_padded_login_only_awards_in_both_the_recipient_row_and_pay
     xml = xslt(
       '<xsl:apply-imports/>',
       <<~XML,
         <fb>
-          <f><who_name><v>alice</v><v>former</v></who_name><award>5</award><is_human>1</is_human>
-            <when>2024-06-01T00:00:00Z</when></f>
-          <f><who_name>alice</who_name><award>3</award><is_human>1</is_human><when>2024-06-02T00:00:00Z</when></f>
+          <f><who_name>  Alice&#x9;</who_name><award>6</award><is_human>1</is_human>
+            <when>2024-06-01T08:00:00Z</when></f>
+          <f><who_name>alice</who_name><award>5</award><is_human>1</is_human>
+            <when>2024-06-01T09:00:00Z</when></f>
+          <f><what>reconciliation</what><who_name>ALICE </who_name>
+            <when>2024-06-01T07:00:00Z</when><since>2024-05-31T00:00:00Z</since>
+            <awarded>0</awarded><payout>0</payout><balance>4</balance></f>
+          <f><who>42</who><who_name> alice </who_name><award>2</award><is_human>1</is_human>
+            <when>2024-06-01T10:00:00Z</when></f>
         </fb>
       XML
-      'today' => '2024-06-05T00:00:00Z', 'name' => 'test', 'logo' => 'x', 'url' => 'https://example.com',
-      'version' => '0.0.1', 'latest-version' => '0.0.1', 'fbe' => '0.0.50', 'adless' => 'false',
+      'today' => '2024-06-02T00:00:00Z', 'name' => 'demo', 'logo' => '', 'url' => '',
+      'version' => '0.7.0', 'latest-version' => '0.7.0', 'fbe' => '1', 'adless' => 'true',
       'css-links' => '', 'js-links' => '', 'css' => '', 'js' => ''
     )
-    assert_equal(['@alice'], xml.xpath('//table[@id="awards"]/tbody/tr/td[2]/span/a').map(&:text))
+    rows = xml.xpath('//table[@id="awards"]/tbody/tr[td[@class="avatar"]]')
+    assert_equal(2, rows.size)
+    assert_equal(%w[+11 +2], rows.xpath('td[last()-1]').map { |cell| cell.text.strip })
+    assert_equal(['15', ''], rows.xpath('td[last()]').map { |cell| cell.text.strip })
+    assert_equal('2 awards', rows.first.at_xpath('td[2]/a').text)
+    assert_equal('https://github.com/Alice', rows.first.at_xpath('td[1]/a')['href'])
+    assert_equal('@alice', rows.last.at_xpath('td[2]/span/a').text)
     %w[@name="description" @property="og:description"].each do |attr|
-      assert_includes(xml.at_xpath("//meta[#{attr}]")['content'], '8 total points earned, 1 contributor.')
+      assert_includes(xml.at_xpath("//meta[#{attr}]")['content'], '13 total points earned, 2 contributors.')
     end
   end
 

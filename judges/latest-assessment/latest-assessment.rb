@@ -12,7 +12,7 @@ Fbe.fb.txn do |fb|
     fb.query('(and (eq what "assessment") (exists text) (exists when))').each.filter_map do |a|
       stamp = a['when'].min
       next if stamp > today
-      text = a['text'].find { |value| !value.to_s.strip.empty? }
+      text = a['text'].find { |value| value.to_s.match?(/[^[:space:]\x00]/) }
       [stamp, text] unless text.nil?
     end
   summaries = fb.query('(eq what "latest-assessment")')
