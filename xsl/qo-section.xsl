@@ -4,6 +4,12 @@
 * SPDX-License-Identifier: MIT
 -->
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:z="https://www.zerocracy.com" version="2.0" exclude-result-prefixes="xs z">
+  <xsl:function name="z:chart-time" as="xs:dateTime">
+    <xsl:param name="what" as="xs:string"/>
+    <xsl:param name="time" as="xs:dateTime"/>
+    <!-- The same EVA instant can fall on Sunday and Monday in different offsets. Use UTC for the week and its label. -->
+    <xsl:sequence select="if ($what = 'earned-value') then adjust-dateTime-to-timezone($time, xs:dayTimeDuration('PT0S')) else $time"/>
+  </xsl:function>
   <xsl:function name="z:iso-week" as="xs:string">
     <xsl:param name="dt" as="xs:dateTime"/>
     <xsl:variable name="d" select="xs:date($dt)"/>
@@ -27,7 +33,7 @@
     <xsl:variable name="relative" select="$what = ('quality-of-service', 'quantity-of-deliverables')"/>
     <xsl:variable name="raw" select="/fb/f[what=$what and z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P180D')) and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="facts">
-      <xsl:for-each-group select="$raw" group-by="z:iso-week(z:when(when))">
+      <xsl:for-each-group select="$raw" group-by="z:iso-week(z:chart-time($what, z:when(when)))">
         <xsl:variable name="week" as="element(f)*">
           <xsl:perform-sort select="current-group()">
             <xsl:sort select="if (_id castable as xs:integer) then xs:integer(_id) else ()"/>
@@ -113,7 +119,7 @@
               <xsl:text>,</xsl:text>
             </xsl:if>
             <xsl:text>'</xsl:text>
-            <xsl:value-of select="format-date(xs:date(z:when(when)), '[M1]/[D1]')"/>
+            <xsl:value-of select="format-date(xs:date(z:chart-time($what, z:when(when))), '[M1]/[D1]')"/>
             <xsl:text>'</xsl:text>
           </xsl:for-each>
           <xsl:text>],fullDates:[</xsl:text>
@@ -122,7 +128,7 @@
               <xsl:text>,</xsl:text>
             </xsl:if>
             <xsl:text>'</xsl:text>
-            <xsl:value-of select="format-date(xs:date(z:when(when)), '[D1] [MN,*-3] [Y]')"/>
+            <xsl:value-of select="format-date(xs:date(z:chart-time($what, z:when(when))), '[D1] [MN,*-3] [Y]')"/>
             <xsl:text>'</xsl:text>
           </xsl:for-each>
           <xsl:text>],</xsl:text>

@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'fbe/overwrite'
 require_relative '../test__helper'
 
 class TestIndexEva < Minitest::Test
@@ -39,6 +40,63 @@ class TestIndexEva < Minitest::Test
     zero = facts.find { |f| f.ac.zero? }
     assert_nil(zero['n_cpi'])
     assert_nil(zero['n_spi'])
+  end
+
+  def test_withdraws_an_existing_index_when_its_denominator_is_corrected_to_zero
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 42
+    fact.what = 'earned-value'
+    fact.when = Time.utc(2024, 7, 1)
+    fact.ac = 100
+    fact.pv = 25
+    fact.ev = 50
+    load_it('index-eva', fb)
+    current = -> { fb.query('(eq _id 42)').each.first }
+    assert_equal([[0.5], [2.0]], [current.call['n_cpi'], current.call['n_spi']])
+    Fbe.overwrite(current.call, 'ac', [0, 100], fb: fb)
+    load_it('index-eva', fb)
+    assert_nil(current.call['n_cpi'])
+    assert_equal([2.0], current.call['n_spi'])
+    Fbe.overwrite(current.call, { 'ac' => [100, 0], 'pv' => 0.0 }, fb: fb)
+    load_it('index-eva', fb)
+    assert_equal([0.5], current.call['n_cpi'])
+    assert_nil(current.call['n_spi'])
+    assert_equal([50], current.call['ev'])
+  end
+
+  def test_withdraws_both_cached_indices_without_losing_the_fact
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 57
+    fact.what = 'earned-value'
+    fact.when = Time.utc(2024, 8, 1)
+    fact.ac = 0
+    fact.pv = 0
+    fact.ev = 50
+    fact.n_cpi = 0.5
+    fact.n_spi = 2.0
+    2.times { load_it('index-eva', fb) }
+    facts = fb.query('(eq _id 57)').each.to_a
+    assert_equal(1, facts.size)
+    assert_nil(facts.first['n_cpi'])
+    assert_nil(facts.first['n_spi'])
+    assert_equal([50], facts.first['ev'])
+  end
+
+  def test_keeps_processing_an_anonymous_fact_with_a_cached_index
+    fb = Factbase.new
+    fact = fb.insert
+    fact.what = 'earned-value'
+    fact.when = Time.utc(2024, 7, 1)
+    fact.ac = 0
+    fact.pv = 25
+    fact.ev = 50
+    fact.n_cpi = 0.5
+    load_it('index-eva', fb)
+    assert_nil(fact['_id'])
+    assert_equal([0.5], fact['n_cpi'])
+    assert_equal([2.0], fact['n_spi'])
   end
 
   def test_keeps_unit_indexes_for_equal_amounts_beyond_float_range
