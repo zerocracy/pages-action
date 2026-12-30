@@ -18,5 +18,15 @@ File.open(path, mode) do |lock|
   files = Dir.glob('*', base: staging).select { |file| File.file?(File.join(staging, file)) }
   blocked = files.find { |file| File.directory?(File.join(output, file)) }
   abort("Cannot replace a directory with a generated file: #{File.join(output, blocked)}") if blocked
+  uid = Process.euid if !File::ALT_SEPARATOR && lock.stat.sticky?
+  if uid && !uid.zero? && lock.stat.uid != uid
+    files.each do |file|
+      destination = File.join(output, file)
+      next if File.lstat(destination).uid == uid
+      abort("Cannot replace another user's file in a sticky directory: #{destination}")
+    rescue Errno::ENOENT
+      next
+    end
+  end
   files.each { |file| File.rename(File.join(staging, file), File.join(output, file)) }
 end
