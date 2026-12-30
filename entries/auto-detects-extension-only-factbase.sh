@@ -29,6 +29,14 @@ run_entry
 grep -Fx 'Auto-detected factbase: .fb' log.txt
 grep -Fx "The factbase name is: 'factbase'" log.txt
 
+(
+    shopt -u dotglob
+    shopt -s failglob
+    export BASHOPTS
+    run_entry
+    grep -Fx 'Auto-detected factbase: .fb' log.txt
+)
+
 shopt -s dotglob
 export BASHOPTS
 run_entry
