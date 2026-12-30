@@ -414,6 +414,29 @@ class TestAwards < Minitest::Test
     assert_equal('55', xml.xpath('/td/text()').to_s, xml)
   end
 
+  def test_compares_calendar_dates_with_reimported_utc_reconciliation_starts
+    xml = xslt(
+      <<~XSL,
+        <r>
+          <amount><xsl:value-of select="z:payable('42', 'alice')"/></amount>
+          <xsl:apply-templates select="/" mode="awards"/>
+        </r>
+      XSL
+      <<~XML,
+        <fb>
+          <f><who>42</who><is_human>1</is_human><when t="S">2024-06-01</when><award>3</award></f>
+          <f><who>42</who><is_human>1</is_human><when t="S">2024-06-02</when><award>12</award></f>
+          <f><what>reconciliation</what><who>42</who><when>2024-06-01T13:00:00Z</when>
+            <since t="S">2024-06-01 00:00:00 UTC</since><awarded>0</awarded><payout>0</payout><balance>0</balance></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    assert_equal('12', xml.at_xpath('/r/amount').text)
+    assert_equal(['+15', '12'], xml.xpath('//tbody/tr[1]/td').map { |cell| cell.text.strip }.last(2))
+    assert_includes(xml.at_xpath('//tbody/tr[td[2]="Payouts:"]/td/span')['title'], '2024-06-01')
+  end
+
   def test_reads_whole_days_from_a_floating_point_policy
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -837,6 +860,24 @@ class TestAwards < Minitest::Test
     assert_equal(2, rows.size, xml)
     assert_includes(rows.map { |tr| tr.xpath('td[2]').text.strip }, 'Payouts:', xml)
     assert_equal(['display: none;'] * 2, rows.map { |tr| tr['style'] }, xml)
+  end
+
+  def test_a_settled_old_recipient_with_no_since_does_not_block_other_awards
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><who>7</who><who_name>alice</who_name><award>8</award><is_human>1</is_human>
+            <when>2024-05-01T00:00:00Z</when></f>
+          <f><who>7</who><what>reconciliation</what><awarded>0</awarded><balance>0</balance>
+            <payout>0</payout><when>2024-05-02T00:00:00Z</when></f>
+          <f><who>9</who><who_name>bob</who_name><award>5</award><is_human>1</is_human>
+            <when>2024-06-01T00:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    assert_equal(['@bob'], xml.xpath('//tbody/tr/td[2]/span/a').map(&:text))
   end
 
   def test_renders_a_payout_without_since

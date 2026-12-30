@@ -25,6 +25,14 @@ class TestBadge < Minitest::Test
     refute_empty(xml.xpath("/*[local-name()='svg']"), svg)
   end
 
+  def test_uses_timestamps_from_the_factbase_json_export
+    xml = badge_svg(
+      '<fb><f><award>12</award><when t="S">2023-12-29 01:20:30 UTC</when></f>' \
+      '<f><award>99</award><when t="S">2024-01-02 01:20:30 UTC</when></f></fb>'
+    )
+    assert_includes(xml.xpath("//*[local-name()='text']").map(&:text), '+12.0')
+  end
+
   def test_shows_plus_zero_when_average_is_exactly_zero
     xml = badge_svg('<fb/>')
     texts = xml.xpath("//*[local-name()='text']").map(&:text)
