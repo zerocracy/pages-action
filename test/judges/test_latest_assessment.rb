@@ -64,10 +64,11 @@ class TestLatestAssessment < Minitest::Test
     latest.what = 'assessment'
     latest.when = Time.parse('2024-07-03T00:00:00Z')
     latest.text = '   '
-    latest.text = 'Current assessment'
+    latest.text = "\u00a0"
+    latest.text = "Current\u00a0assessment"
     load_it('latest-assessment', fb, 'today' => '2024-07-05T00:00:00Z')
     summary = fb.query('(eq what "latest-assessment")').each.first
-    assert_equal('Current assessment', summary.text)
+    assert_equal("Current\u00a0assessment", summary.text)
     assert_equal(latest.when, summary.when)
     assert_equal(2, summary.total)
   end
@@ -95,6 +96,7 @@ class TestLatestAssessment < Minitest::Test
     empty.what = 'assessment'
     empty.when = Time.parse('2024-07-03T00:00:00Z')
     empty.text = '   '
+    empty.text = "\u2003"
     load_it('latest-assessment', fb, 'today' => '2024-07-05T00:00:00Z')
     summaries = fb.query('(eq what "latest-assessment")').each.to_a
     assert_equal(1, summaries.size, fb.to_json)
