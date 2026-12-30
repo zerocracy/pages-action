@@ -93,6 +93,19 @@ class TestAwards < Minitest::Test
     assert_equal('@alice', link.at_xpath('img')['alt'], xml)
   end
 
+  def test_an_imported_identity_with_padding_links_to_the_contributors_profile_and_avatar
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      '<fb><f><what>who-has-name</what><who>42</who><name>  alice-b &#x9;</name></f>' \
+      '<f><who>42</who><award>5</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f></fb>',
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    avatar = xml.at_xpath('//td[@class="avatar"]/a/img')
+    assert_equal('https://github.com/alice-b.png?size=64', avatar['src'])
+    assert_equal('@alice-b', avatar['alt'])
+    assert_equal('https://github.com/alice-b', xml.at_xpath('//td/span/a')['href'])
+  end
+
   def test_keeps_the_known_login_when_a_newer_identity_has_no_name
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -450,6 +463,29 @@ class TestAwards < Minitest::Test
     assert_equal('55', xml.xpath('/td/text()').to_s, xml)
   end
 
+  def test_compares_calendar_dates_with_reimported_utc_reconciliation_starts
+    xml = xslt(
+      <<~XSL,
+        <r>
+          <amount><xsl:value-of select="z:payable('42', 'alice')"/></amount>
+          <xsl:apply-templates select="/" mode="awards"/>
+        </r>
+      XSL
+      <<~XML,
+        <fb>
+          <f><who>42</who><is_human>1</is_human><when t="S">2024-06-01</when><award>3</award></f>
+          <f><who>42</who><is_human>1</is_human><when t="S">2024-06-02</when><award>12</award></f>
+          <f><what>reconciliation</what><who>42</who><when>2024-06-01T13:00:00Z</when>
+            <since t="S">2024-06-01 00:00:00 UTC</since><awarded>0</awarded><payout>0</payout><balance>0</balance></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    assert_equal('12', xml.at_xpath('/r/amount').text)
+    assert_equal(['+15', '12'], xml.xpath('//tbody/tr[1]/td').map { |cell| cell.text.strip }.last(2))
+    assert_includes(xml.at_xpath('//tbody/tr[td[2]="Payouts:"]/td/span')['title'], '2024-06-01')
+  end
+
   def test_reads_whole_days_from_a_floating_point_policy
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -464,6 +500,31 @@ class TestAwards < Minitest::Test
     )
     assert_equal('3', xml.at_xpath('//tfoot/tr/td[last()]')['data-text'], xml)
     assert_equal(1, xml.xpath('//thead/tr/th[starts-with(text(), "w")]').size, xml)
+  end
+
+  def test_computes_week_boundaries_per_column_instead_of_per_award
+    awards =
+      Array.new(8) do
+        '<f><who>7</who><award>10</award><when>2024-06-01T00:00:00Z</when><is_human>1</is_human></f>'
+      end
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'awards.xml')
+      sheet = File.join(dir, 'awards.xsl')
+      profile = File.join(dir, 'profile.html')
+      File.write(input, "<fb>#{awards.join}</fb>")
+      File.write(sheet, xsl_document('<r><xsl:apply-templates select="/" mode="awards"/></r>'))
+      output, error, status = Open3.capture3(
+        'java', '-cp', File.join(__dir__, '../../target/*'), 'net.sf.saxon.Transform',
+        "-s:#{input}", "-xsl:#{sheet}", "-TP:#{profile}", 'today=2024-06-02T00:00:00Z'
+      )
+      assert_predicate(status, :success?, error)
+      table = Nokogiri::XML(output)
+      assert_equal('80', table.at_xpath('//tfoot/tr/td[last()]')['data-text'])
+      weeks = table.xpath('//thead//th[starts-with(., "w")]').size
+      calls = Nokogiri::HTML(File.read(profile)).at_xpath('//td[.="xsl:function z:monday"]/following-sibling::td[1]')
+      refute_nil(calls)
+      assert_operator(calls.text.to_i, :<=, 2 * weeks)
+    end
   end
 
   def test_fn_monday
@@ -697,6 +758,18 @@ class TestAwards < Minitest::Test
     assert_equal('25', xml.xpath('/r/td').text.strip, xml)
   end
 
+  def test_counts_only_awards_known_by_the_cutoff_in_the_empty_window_message
+    template = "<r><xsl:apply-templates select='/' mode='awards'/></r>"
+    options = { 'today' => '2024-07-05T00:00:00+02:00' }
+    later = '<f><is_human>1</is_human><award>10</award><when>2024-07-04T22:00:01Z</when></f>'
+    old = '<f><is_human>1</is_human><award>7</award><when>2023-01-01T00:00:00Z</when></f>'
+    both = xslt(template, "<fb>#{old}#{later}</fb>", options)
+    assert_includes(both.xpath('//p').text, 'there is 1 award in total', both)
+    future = xslt(template, "<fb>#{later}</fb>", options)
+    assert_includes(future.xpath('//p').text, 'No awards since', future)
+    refute_includes(future.xpath('//p').text, 'in total', future)
+  end
+
   def test_says_one_day_and_one_award_without_a_plural
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -765,6 +838,42 @@ class TestAwards < Minitest::Test
     assert_includes(cells, '@dave (0 awards)', xml)
   end
 
+  def test_names_equal_award_links_by_recipient_and_reason
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><who>1</who><who_name>alice</who_name><award>7</award><is_human>1</is_human>
+            <why>Fix #11</why><href>https://github.com/org/repo/issues/11</href><when>2024-06-01T00:00:00Z</when></f>
+          <f><who>1</who><who_name>alice</who_name><award>7</award><is_human>1</is_human>
+            <why>Fix #12</why><href>https://github.com/org/repo/issues/12</href><when>2024-06-01T01:00:00Z</when></f>
+          <f><who>2</who><who_name>bob</who_name><award>7</award><is_human>1</is_human>
+            <why>Fix #13</why><href>https://github.com/org/repo/issues/13</href><when>2024-06-01T02:00:00Z</when></f>
+          <f><who>2</who><who_name>bob</who_name><award>7</award><is_human>1</is_human>
+            <why>Fix #14</why><href>https://github.com/org/repo/issues/14</href><when>2024-06-01T03:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    links = xml.xpath('//tbody//a[@aria-expanded or starts-with(@href, "https://github.com/org/repo/")]')
+    assert_equal(['2 awards', '+7', '+7'] * 2, links.map { |link| link.text.strip })
+    labels =
+      links.map do |link|
+        link['aria-labelledby'].to_s.split.map do |id|
+          nodes = xml.xpath("//*[@id='#{id}']")
+          assert_equal(1, nodes.size)
+          nodes.first.text.strip
+        end.join(' ')
+      end
+    assert_equal(
+      [
+        '2 awards @alice', '+7 @alice Fix #11', '+7 @alice Fix #12',
+        '2 awards @bob', '+7 @bob Fix #13', '+7 @bob Fix #14'
+      ],
+      labels
+    )
+  end
+
   def test_ties_the_awards_link_to_the_hidden_rows_of_each_programmer
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -827,6 +936,24 @@ class TestAwards < Minitest::Test
     assert_equal(['display: none;'] * 2, rows.map { |tr| tr['style'] }, xml)
   end
 
+  def test_a_settled_old_recipient_with_no_since_does_not_block_other_awards
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><who>7</who><who_name>alice</who_name><award>8</award><is_human>1</is_human>
+            <when>2024-05-01T00:00:00Z</when></f>
+          <f><who>7</who><what>reconciliation</what><awarded>0</awarded><balance>0</balance>
+            <payout>0</payout><when>2024-05-02T00:00:00Z</when></f>
+          <f><who>9</who><who_name>bob</who_name><award>5</award><is_human>1</is_human>
+            <when>2024-06-01T00:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    assert_equal(['@bob'], xml.xpath('//tbody/tr/td[2]/span/a').map(&:text))
+  end
+
   def test_renders_a_payout_without_since
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
@@ -876,7 +1003,7 @@ class TestAwards < Minitest::Test
     ].each do |fb|
       xml = xslt("<r><xsl:apply-templates select='/' mode='awards'/></r>", fb, 'today' => '2024-07-05T00:00:00Z')
       assert_match(/(No awards since|Since) \d{4}-\d{2}-\d{2}[ (]/, xml.to_s, xml)
-      refute_match(/\d{4}-\d{2}-\d{2}Z/, xml.xpath('//text()').text, xml)
+      refute_match(/\d{4}-\d{2}-\d{2}Z/, xml.to_s, xml)
     end
   end
 
@@ -1068,6 +1195,65 @@ class TestAwards < Minitest::Test
     )
     refute_empty(xml.xpath('//table[@id="awards"]//th[starts-with(text(), "w")]'), xml)
     assert_includes(xml.xpath('//table[@id="awards"]//th/@title').map(&:text).join(' '), '-0001')
+  end
+
+  def test_retains_the_last_known_profile_when_a_named_award_leaves_the_running_window
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><who>42</who><where>github</where><is_human>1</is_human><award>8</award>
+            <who_name>alice</who_name><when>2024-05-01T00:00:00Z</when></f>
+          <f><who>42</who><where>github</where><is_human>1</is_human><award>3</award>
+            <who_name>older</who_name><when>2024-04-01T00:00:00Z</when></f>
+          <f><who>42</who><where>github</where><is_human>1</is_human><award>1</award>
+            <who_name>retired</who_name><stale>who</stale><when>2024-05-03T00:00:00Z</when></f>
+          <f><who>42</who><where>gitlab</where><is_human>1</is_human><award>1</award>
+            <who_name>other</who_name><when>2024-05-02T00:00:00Z</when></f>
+          <f><who>42</who><where>github</where><is_human>1</is_human><award>2</award>
+            <who_name>future</who_name><when>2024-06-03T00:00:00Z</when></f>
+          <f><who>42</who><where>github</where><is_human>1</is_human><award>5</award>
+            <when>2024-06-01T00:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    row = xml.at_xpath('//tbody/tr[1]')
+    assert_equal('@alice', row.at_xpath('td[2]/span').text.strip)
+    assert_equal('https://github.com/alice', row.at_xpath('td[1]/a')['href'])
+    assert_equal('1 award', row.at_xpath('td[2]/a').text)
+    assert_equal('+5', row.at_xpath('td[last()]').text.strip)
+    assert_equal('+5', xml.at_xpath('//tfoot/tr/td[last()]').text.strip)
+  end
+
+  def test_does_not_infer_a_github_profile_from_another_provider_or_an_ambiguous_history
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><where>gitlab</where><who>42</who><who_name>alice</who_name>
+            <award>8</award><is_human>1</is_human><when>2024-05-01T00:00:00Z</when></f>
+          <f><where>gitlab</where><who>42</who>
+            <award>5</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f>
+          <f><where>github</where><who><v>42</v><v>99</v></who><who_name>bob</who_name>
+            <award>8</award><is_human>1</is_human><when>2024-05-01T00:00:00Z</when></f>
+          <f><where>github</where><who>4299</who>
+            <award>4</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f>
+          <f><where>github</where><who>7</who><who_name><v>carol</v><v>dan</v></who_name>
+            <award>8</award><is_human>1</is_human><when>2024-05-01T00:00:00Z</when></f>
+          <f><where>github</where><who>7</who>
+            <award>3</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f>
+          <f><where>github</where><who>812</who><who_name>eve</who_name>
+            <award>8</award><is_human>1</is_human><when>2024-05-01T00:00:00Z</when></f>
+          <f><where>github</where><who><v>8</v><v>12</v></who>
+            <award>2</award><is_human>1</is_human><when>2024-06-01T00:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    rows = xml.xpath('//tbody/tr[td[@class="avatar"]]')
+    assert_equal(4, rows.size)
+    assert_empty(rows.xpath('td[@class="avatar"]/a | td[2]/span/a'))
   end
 
   def test_shows_the_account_id_when_an_award_has_no_known_login
