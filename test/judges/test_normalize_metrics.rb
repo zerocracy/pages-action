@@ -122,6 +122,38 @@ class TestNormalizeMetrics < Minitest::Test
     assert_equal([0.0, 0.0], fb.query('(always)').each.map { |f| f['n_some_issue_lifetime'].first })
   end
 
+  def test_retains_single_count_changes
+    fb = Factbase.new
+    base = 2**55
+    [base, base + 1, base - 1].each_with_index do |count, day|
+      fact = fb.insert
+      fact.what = 'quantity-of-deliverables'
+      fact.when = Time.utc(2024, 6, day + 1)
+      fact.total_issues = count
+    end
+    load_it('normalize-metrics', fb)
+    changes = fb.query('(always)').each.sort_by(&:when).map { |f| f['n_total_issues'].first }
+    step = 1.0 / base
+    assert_equal([0.0, step, -step], changes)
+  end
+
+  def test_preserves_half_steps_in_sample_means
+    fb = Factbase.new
+    [1.0, 1.0.next_float, 1.0.prev_float].each_with_index do |duration, day|
+      fact = fb.insert
+      fact.what = 'quality-of-service'
+      fact.when = Time.utc(2024, 6, day + 1)
+      fact.some_build_duration = 1.0
+      fact.some_build_duration = duration
+    end
+    load_it('normalize-metrics', fb)
+    samples = fb.query('(always)').each.sort_by(&:when)
+    assert_equal([1.0, 1.0.next_float], samples[1]['some_build_duration'])
+    assert_equal([1.0, 1.0.prev_float], samples[2]['some_build_duration'])
+    changes = samples.map { |f| f['n_some_build_duration'].first }
+    assert_equal([0.0, Float::EPSILON / 2, -Float::EPSILON / 4], changes)
+  end
+
   def test_uses_raw_samples_when_the_reported_average_is_unusable
     fb = Factbase.new
     facts =
