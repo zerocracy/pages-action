@@ -22,6 +22,8 @@ class TestOutdated < Minitest::Test
       'const elements = [',
       "  { datetime: '2026-10-02T12:00:00Z', text: 'first timestamp' },",
       "  { datetime: '2026-10-04T11:00:00Z', text: 'second timestamp' },",
+      "  { datetime: '2026-10-04', text: '2026-10-04' },",
+      "  { datetime: '2026-10-04T00:00:00Z', text: 'midnight update' },",
       "  { datetime: '2026-10-04T11:00:00.000', text: 'cached update' },",
       "  { datetime: '2026-10-04T12:00:00+01:00', text: 'explicit local offset' }",
       '];',
@@ -46,7 +48,10 @@ class TestOutdated < Minitest::Test
     %w[UTC America/Los_Angeles Asia/Tokyo].each do |zone|
       out, status = Open3.capture2({ 'TZ' => zone }, 'node', '-e', script)
       assert_predicate(status, :success?, out)
-      assert_equal([['2 days ago', 'one hour ago', 'one hour ago', 'one hour ago'], 4], JSON.parse(out), zone)
+      assert_equal(
+        [['2 days ago', 'one hour ago', '2026-10-04', '12 hours ago', 'one hour ago', 'one hour ago'], 5],
+        JSON.parse(out), zone
+      )
     end
   end
 
