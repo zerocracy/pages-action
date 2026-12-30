@@ -15,7 +15,7 @@ names =
       (exists name))'
   ).each.filter_map do |f|
     next if today && f['when'] && f['when'].min > today
-    login = f['name'].find { |value| !value.to_s.strip.empty? }
+    login = f['name'].find { |value| value.to_s.match?(/[^[:space:]\x00]/) }
     login = login.strip if login.is_a?(String)
     [f, login] unless login.nil?
   end.sort_by do |f, login|
