@@ -16,7 +16,7 @@
         <xsl:sequence select="xs:dateTime(if (exists(timezone-from-date($day))) then $day else adjust-date-to-timezone($day, xs:dayTimeDuration('PT0H')))"/>
       </xsl:when>
       <xsl:otherwise>
-        <xsl:sequence select="xs:dateTime($value)"/>
+        <xsl:sequence select="if (empty($value) or $value castable as xs:dateTime) then xs:dateTime($value) else z:imported-instant($value)"/>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:function>
@@ -31,6 +31,13 @@
     -->
     <xsl:param name="w" as="element()*"/>
     <xsl:sequence select="min(for $v in ($w/v, $w[not(v)]) return z:instant($v))"/>
+  </xsl:function>
+  <xsl:function name="z:imported-instant" as="xs:dateTime">
+    <!-- Imported ISO strings may use +0530 or +05 where XML Schema requires +05:30 or +05:00. -->
+    <xsl:param name="value" as="xs:string"/>
+    <xsl:variable name="stamp" select="upper-case(normalize-space($value))"/>
+    <xsl:variable name="offset" select="replace($stamp, '(T.*[+-]\d{2})(\d{2})$', '$1:$2')"/>
+    <xsl:sequence select="xs:dateTime(replace($offset, '(T.*[+-]\d{2})$', '$1:00'))"/>
   </xsl:function>
   <xsl:function name="z:day" as="xs:string">
     <!--

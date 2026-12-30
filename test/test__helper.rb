@@ -7,7 +7,7 @@ ENV['RACK_ENV'] = 'test'
 
 require 'simplecov'
 require 'simplecov-cobertura'
-unless SimpleCov.running || ARGV.include?('--no-cov')
+unless Coverage.running? || ARGV.include?('--no-cov')
   SimpleCov.formatter = SimpleCov::Formatter::MultiFormatter.new(
     [
       SimpleCov::Formatter::HTMLFormatter,
@@ -54,7 +54,7 @@ class Minitest::Test
     source = File.read(file)
     magic = source[/\A#\s*frozen_string_literal:\s*(?:true|false)\s*\n/] || ''
     body = source.delete_prefix(magic)
-    wrapped = "#{magic}lambda do\n#{body}\nend"
+    wrapped = "#{magic}lambda do\n#{body.chomp}\nend"
     Object.new.instance_eval(wrapped, file, 0)
   end
 
@@ -67,11 +67,12 @@ class Minitest::Test
   end
 
   def xsl_document(template, import = File.join(__dir__, '../xsl/vitals.xsl'))
+    path = import.gsub(/[ %?#]/) { |char| format('%%%02X', char.ord) }
     "
         <xsl:stylesheet xmlns:xsl='http://www.w3.org/1999/XSL/Transform'
           xmlns:xs='http://www.w3.org/2001/XMLSchema' xmlns:z='https://www.zerocracy.com'
           version='2.0' exclude-result-prefixes='xs z'>
-          <xsl:import href='#{CGI.escapeHTML(import)}'/>
+          <xsl:import href='#{CGI.escapeHTML(path)}'/>
           <xsl:template match='/'>#{template}</xsl:template>
         </xsl:stylesheet>
         "
