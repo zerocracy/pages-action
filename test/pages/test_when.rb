@@ -7,6 +7,24 @@ require 'nokogiri'
 require_relative '../test__helper'
 
 class TestWhen < Minitest::Test
+  def test_reads_imported_calendar_dates_at_midnight
+    xml = xslt(
+      '<r><xsl:for-each select="/fb/f"><t><xsl:value-of select="z:when(when)"/></t></xsl:for-each></r>',
+      <<~XML
+        <fb>
+          <f><when t="S">2024-02-29</when></f>
+          <f><when t="S">2024-03-01+04:00</when></f>
+          <f><when><v>2024-03-01T00:15:00Z</v><v>2024-03-01</v></when></f>
+          <f><when><v>2024-03-01</v><v>2024-03-01T01:30:00+02:00</v></when></f>
+        </fb>
+      XML
+    )
+    assert_equal(
+      %w[2024-02-29T00:00:00Z 2024-03-01T00:00:00+04:00 2024-03-01T00:00:00Z 2024-03-01T01:30:00+02:00],
+      xml.xpath('/r/t').map(&:text)
+    )
+  end
+
   def test_compares_unzoned_fact_times_to_the_report_cutoff_in_utc
     previous = ENV.fetch('JAVA_TOOL_OPTIONS', nil)
     %w[GMT-05:00 GMT+09:00].each do |zone|

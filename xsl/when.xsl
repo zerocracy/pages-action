@@ -4,6 +4,22 @@
 * SPDX-License-Identifier: MIT
 -->
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:z="https://www.zerocracy.com" version="2.0" exclude-result-prefixes="xs z">
+  <xsl:function name="z:instant" as="xs:dateTime?">
+    <xsl:param name="value" as="xs:string?"/>
+    <xsl:choose>
+      <!-- Factbase::ToJSON uses Ruby's UTC time representation. -->
+      <xsl:when test="ends-with($value, ' UTC') and matches($value, '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$')">
+        <xsl:sequence select="xs:dateTime(concat(substring($value, 1, 10), 'T', substring($value, 12, 8), 'Z'))"/>
+      </xsl:when>
+      <xsl:when test="not(contains($value, 'T')) and $value castable as xs:date">
+        <xsl:variable name="day" select="xs:date($value)"/>
+        <xsl:sequence select="xs:dateTime(if (exists(timezone-from-date($day))) then $day else adjust-date-to-timezone($day, xs:dayTimeDuration('PT0H')))"/>
+      </xsl:when>
+      <xsl:otherwise>
+        <xsl:sequence select="if (empty($value) or $value castable as xs:dateTime) then xs:dateTime($value) else z:imported-instant($value)"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:function>
   <xsl:function name="z:when" as="xs:dateTime?">
     <!--
     Reads the moment of a fact out of its "when" property. A property of a
@@ -15,7 +31,7 @@
     As with the action input for today, a timestamp without a zone is UTC.
     -->
     <xsl:param name="w" as="element()*"/>
-    <xsl:variable name="times" as="xs:dateTime*" select="for $v in ($w/v, $w[not(v)]) return if ($v castable as xs:dateTime) then xs:dateTime($v) else z:imported-instant($v)"/>
+    <xsl:variable name="times" as="xs:dateTime*" select="for $v in ($w/v, $w[not(v)]) return z:instant($v)"/>
     <xsl:sequence select="min(for $t in $times return if (exists(timezone-from-dateTime($t))) then $t else adjust-dateTime-to-timezone($t, xs:dayTimeDuration('PT0S')))"/>
   </xsl:function>
   <xsl:function name="z:imported-instant" as="xs:dateTime">
