@@ -9,6 +9,37 @@ require 'tmpdir'
 require_relative '../test__helper'
 
 class TestMakefile < Minitest::Test
+  def test_keeps_fixture_reports_out_of_the_workflow_step_summary
+    Dir.mktmpdir do |dir|
+      FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
+      %w[makes target/fb target/css target/js].each { |path| FileUtils.mkdir_p(File.join(dir, path)) }
+      inputs = %w[target/fb/sample.fb target/css/main.css target/js/test.js target/saxon.jar html-minifier-config.json]
+      inputs.each do |f|
+        File.write(File.join(dir, f), '')
+      end
+      %w[entry.sh makes/entries.sh].each do |file|
+        path = File.join(dir, file)
+        File.write(path, <<~SH)
+          #!/usr/bin/env bash
+          echo "$0" >> calls
+          if [ -n "$GITHUB_STEP_SUMMARY" ]; then echo fixture >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -n "$INPUT_OUTPUT" ]; then mkdir -p "$INPUT_OUTPUT"; fi
+        SH
+        FileUtils.chmod(0o755, path)
+      end
+      summary = File.join(dir, 'summary.md')
+      File.write(summary, "Build results\n")
+      out, status = Open3.capture2e(
+        { 'GITHUB_STEP_SUMMARY' => summary },
+        'make', '-C', dir, 'target/output/sample', 'entries', 'XSLS=', '-o', 'assets',
+        '-o', 'target/fb/sample.fb', '-o', 'target/css/main.css', '-o', 'target/js/test.js', '-o', 'target/saxon.jar'
+      )
+      assert_predicate(status, :success?, out)
+      assert_equal(2, File.readlines(File.join(dir, 'calls')).size)
+      assert_equal("Build results\n", File.read(summary))
+    end
+  end
+
   def test_records_the_image_from_the_same_build_that_tags_it
     Dir.mktmpdir do |dir|
       FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
@@ -89,6 +120,38 @@ class TestMakefile < Minitest::Test
     end
   end
 
+  def test_checks_the_size_of_cached_and_downloaded_jars
+    Dir.mktmpdir do |dir|
+      FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
+      jar = 'xmlresolver-6.1.1.jar'
+      cache = File.join(dir, '.m2/repository/org/xmlresolver/xmlresolver/6.1.1', jar)
+      fetch = File.join(dir, 'bin/wget')
+      FileUtils.mkdir_p([File.dirname(cache), File.dirname(fetch)])
+      FileUtils.touch(cache)
+      File.write(fetch, <<~BASH)
+        #!/usr/bin/env bash
+        set -eu
+        while [ "$1" != -O ]; do shift; done
+        printf '%s' "$PAYLOAD" > "$2"
+      BASH
+      FileUtils.chmod(0o755, fetch)
+      env = { 'HOME' => dir, 'PATH' => "#{dir}/bin:#{ENV.fetch('PATH')}", 'PAYLOAD' => '' }
+      target = File.join(dir, 'target', jar)
+      args = ['make', '-C', dir, "target/#{jar}"]
+      refute_predicate(Open3.capture2e(env, *args).last, :success?)
+      refute_path_exists(target)
+      env['PAYLOAD'] = 'download'
+      out, status = Open3.capture2e(env, *args)
+      assert_predicate(status, :success?, out)
+      assert_equal('download', File.binread(target))
+      File.unlink(target)
+      File.binwrite(cache, 'cached')
+      out, status = Open3.capture2e(env, *args)
+      assert_predicate(status, :success?, out)
+      assert_equal('cached', File.binread(target))
+    end
+  end
+
   def test_runs_stylelint_without_fixing_the_sources
     Dir.mktmpdir do |dir|
       FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
@@ -133,6 +196,7 @@ class TestMakefile < Minitest::Test
         File.utime(Time.now - 100, Time.now - 100, File.join(dir, file))
       end
       File.utime(Time.now - 100, Time.now - 100, File.join(dir, 'Makefile'))
+      File.utime(Time.now - 100, Time.now - 100, File.join(dir, 'xsl'))
       File.write(File.join(dir, 'target/docker-image.txt'), 'x')
       File.utime(Time.now - 50, Time.now - 50, File.join(dir, 'target/docker-image.txt'))
       assert(system('make', '-C', dir, '-q', 'target/docker-image.txt', out: File::NULL, err: File::NULL), 'unchanged')
@@ -153,6 +217,7 @@ class TestMakefile < Minitest::Test
         File.utime(Time.now - 100, Time.now - 100, File.join(dir, file))
       end
       File.utime(Time.now - 100, Time.now - 100, File.join(dir, 'Makefile'))
+      File.utime(Time.now - 100, Time.now - 100, File.join(dir, 'makes'))
       File.write(File.join(dir, 'target/docker-image.txt'), 'x')
       File.utime(Time.now - 50, Time.now - 50, File.join(dir, 'target/docker-image.txt'))
       assert(system('make', '-C', dir, '-q', 'target/docker-image.txt', out: File::NULL, err: File::NULL), 'unchanged')
