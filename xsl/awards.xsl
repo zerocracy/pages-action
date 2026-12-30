@@ -12,7 +12,8 @@
   </xsl:function>
   <xsl:function name="z:identity-login" as="xs:string">
     <xsl:param name="identity" as="element(f)"/>
-    <xsl:sequence select="string(($identity/name/v | $identity/name[not(v)])[normalize-space(.) != ''][1])"/>
+    <xsl:variable name="login" select="($identity/name/v | $identity/name[not(v)])[normalize-space(.) != ''][1]"/>
+    <xsl:sequence select="replace(string($login), '^\s+|\s+$', '')"/>
   </xsl:function>
   <xsl:variable name="configured-days" select="z:pmp('hr', 'days_of_running_balance', '28')"/>
   <!-- A numeric property can be exported as 7.0, but the duration must say P7D. -->
