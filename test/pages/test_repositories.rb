@@ -13,7 +13,7 @@ class TestRepositories < Minitest::Test
       '<stars>3</stars><language>Ruby</language><open_issues>1</open_issues>',
       '<where>github</where><repository_name>org/github</repository_name>',
       '<repository_name>org/legacy</repository_name>',
-      '<where><v>gitlab</v><v>github</v></where><repository_name>org/mixed</repository_name>',
+      '<where><v>gitlab</v><v>github</v></where><repository_name> org/mixed </repository_name>',
       '<where><v>github</v><v>github</v></where><repository_name>org/repeated</repository_name>'
     ]
     records = facts.map { |fact| "<f><what>repo-details</what>#{fact}</f>" }.join
@@ -76,6 +76,23 @@ class TestRepositories < Minitest::Test
       '<stars>2</stars><forks>7</forks><open_issues>4</open_issues></f></fb>'
     )
     assert_equal('foo/bar [ 2 stars · 7 forks · 4 open issues and pull requests ]', xml.xpath('//li').text.strip)
+  end
+
+  def test_sorts_and_links_repository_names_without_surrounding_whitespace
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='repositories'/></r>",
+      <<~XML
+        <fb>
+          <f><what>repo-details</what><repository_name><v> zeta/end </v><v>old/end</v></repository_name></f>
+          <f><what>repo-details</what><repository_name>alpha/front&#10;</repository_name></f>
+          <f><what>repo-details</what><repository_name>  </repository_name><repository>42</repository></f>
+        </fb>
+      XML
+    )
+    links = xml.xpath('//li/a')
+    assert_equal(%w[https://github.com/alpha/front https://github.com/zeta/end], links.map { |a| a['href'] })
+    assert_equal(%w[alpha/front zeta/end], links.map(&:text))
+    assert_includes(xml.xpath('//li').map { |row| row.text.strip }, 'Repository #42')
   end
 
   def test_sorts_repositories_ignoring_case
