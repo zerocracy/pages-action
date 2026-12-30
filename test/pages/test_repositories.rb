@@ -59,6 +59,23 @@ class TestRepositories < Minitest::Test
     assert_equal('foo/bar [ 2 stars · 7 forks · 4 open issues and pull requests ]', xml.xpath('//li').text.strip)
   end
 
+  def test_sorts_and_links_repository_names_without_surrounding_whitespace
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='repositories'/></r>",
+      <<~XML
+        <fb>
+          <f><what>repo-details</what><repository_name><v> zeta/end </v><v>old/end</v></repository_name></f>
+          <f><what>repo-details</what><repository_name>alpha/front&#10;</repository_name></f>
+          <f><what>repo-details</what><repository_name>  </repository_name><repository>42</repository></f>
+        </fb>
+      XML
+    )
+    links = xml.xpath('//li/a')
+    assert_equal(%w[https://github.com/alpha/front https://github.com/zeta/end], links.map { |a| a['href'] })
+    assert_equal(%w[alpha/front zeta/end], links.map(&:text))
+    assert_includes(xml.xpath('//li').map { |row| row.text.strip }, 'Repository #42')
+  end
+
   def test_sorts_repositories_ignoring_case
     names = %w[yegor256/factbase zerocracy/Zerocracy.github.io zerocracy/baza Yegor256/Tacit]
     facts = names.map { |n| "<f><what>repo-details</what><repository_name>#{n}</repository_name></f>" }.join

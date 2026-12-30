@@ -17,14 +17,14 @@
         </h2>
         <ul>
           <xsl:for-each select="/fb/f[what='repo-details']">
-            <xsl:sort select="lower-case(z:value(repository_name))"/>
-            <xsl:variable name="repo" select="z:value(repository_name)"/>
+            <xsl:sort select="lower-case(normalize-space(z:value(repository_name)))"/>
+            <xsl:variable name="repo" select="normalize-space(z:value(repository_name))"/>
             <!-- Restore the UTC timestamp written by Factbase::ToJSON before validating it. -->
             <xsl:variable name="stamp" select="replace(normalize-space(z:value(updated_at)), '^([0-9]{4}-[0-9]{2}-[0-9]{2}) ([0-9]{2}:[0-9]{2}:[0-9]{2}) UTC$', '$1T$2Z')"/>
             <xsl:variable name="updated" select="$stamp[matches(., '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T|$)')][. castable as xs:dateTime or . castable as xs:date]"/>
             <li>
               <xsl:choose>
-                <xsl:when test="normalize-space($repo) != ''">
+                <xsl:when test="$repo != ''">
                   <a href="https://github.com/{$repo}">
                     <xsl:value-of select="$repo"/>
                   </a>

@@ -4,26 +4,28 @@
  */
 
 $(() => {
-  $('.copy').click((event) => {
-    const $this = $(event.currentTarget),
-      text = $this.attr('data-text');
-    if (navigator.clipboard) {
-      if (window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(() => {
-          const $check = $('<span class="darkgreen"> ✓</span>');
-          $this.after($check);
-          $check.delay(1000).fadeOut(() => $check.remove());
-        }).catch(() => {
-          alert('Failed to copy to clipboard!');
-        });
-      } else {
-        alert('Cannot copy to clipboard!');
-        return false;
+  const copy = async ($button) => {
+    try {
+      const clipboard = navigator.clipboard;
+      if (!clipboard || typeof clipboard.writeText !== 'function') {
+        alert('The clipboard is inaccessible!');
+        return;
       }
-    } else {
-      alert('The clipboard is inaccessible!');
-      return false;
+      if (!window.isSecureContext) {
+        alert('Cannot copy to clipboard!');
+        return;
+      }
+      await clipboard.writeText($button.attr('data-text'));
+    } catch {
+      alert('Failed to copy to clipboard!');
+      return;
     }
+    const $check = $('<span class="darkgreen"> ✓</span>');
+    $button.after($check);
+    $check.delay(1000).fadeOut(() => $check.remove());
+  };
+  $('.copy').click((event) => {
+    copy($(event.currentTarget));
     return false;
   });
 });
