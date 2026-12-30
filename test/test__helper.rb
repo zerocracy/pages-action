@@ -54,7 +54,7 @@ class Minitest::Test
     source = File.read(file)
     magic = source[/\A#\s*frozen_string_literal:\s*(?:true|false)\s*\n/] || ''
     body = source.delete_prefix(magic)
-    wrapped = "#{magic}lambda do\n#{body}\nend"
+    wrapped = "#{magic}lambda do\n#{body.chomp}\nend"
     Object.new.instance_eval(wrapped, file, 0)
   end
 
