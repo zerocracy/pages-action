@@ -13,6 +13,7 @@ SOURCE_DIRS = $(foreach dir,$(wildcard judges lib xsl js sass makes),$(shell fin
 YAMLS = $(wildcard tests/*.yml)
 FBS = $(subst tests/,target/fb/,${YAMLS:.yml=.fb})
 HTMLS = $(subst fb/,html/,${FBS:.fb=.html})
+VITALS = $(HTMLS:.html=-vitals.html)
 XSLS = $(subst xsl/,target/xsl/,$(wildcard xsl/*.xsl))
 JUDGES = bundle exec judges
 DIRS = target target/html target/fb target/xsl target/css target/js
@@ -26,6 +27,7 @@ PAGES_ACTION_VERSION ?= 0.0.0
 .SECONDARY: $(FBS) $(patsubst target/fb/%.fb,target/output/%,$(FBS))
 
 export
+unexport GITHUB_STEP_SUMMARY
 
 all: assets rake entry rmi verify entries
 
@@ -43,6 +45,13 @@ prune-xsl: | target/xsl
 target/xsl/%.xsl: xsl/%.xsl | prune-xsl
 	cp "$<" "$@"
 
+# An interrupted render can leave its output directory newer than all inputs.
+INCOMPLETE := $(patsubst %/.rendering,%,$(wildcard target/output/*/.rendering))
+ifneq ($(INCOMPLETE),)
+.PHONY: retry-render
+$(INCOMPLETE): retry-render
+endif
+
 target/output/%: target/fb/%.fb entry.sh html-minifier-config.json Makefile $(XSLS) $(CSS) $(JS_TEST) $(SAXON) | target/html
 	export INPUT_VERBOSE=true
 	export INPUT_OPTIONS=testing=yes
@@ -57,9 +66,15 @@ target/output/%: target/fb/%.fb entry.sh html-minifier-config.json Makefile $(XS
 	fb=$$(basename $<)
 	fb=$${fb%.*}
 	export INPUT_OUTPUT=target/output/$${fb}
+	mkdir -p "$@"
+	touch "$@/.rendering"
 	./entry.sh
+	rm "$@/.rendering"
 
-$(HTMLS:.html=-vitals.html): target/html/%-vitals.html: target/output/% | target/html
+# An explicit Vitals target otherwise shadows the validation rule for the other fixture.
+.PHONY: $(filter $(HTMLS),$(VITALS))
+$(VITALS): target/html/%-vitals.html: target/output/% | target/html
+	$(if $(filter $@,$(HTMLS)),$(error tests/$*-vitals.yml and tests/$*.yml both produce $@))
 	cp "$</$(@F)" "$@"
 
 $(HTMLS:.html=-badge.svg): target/html/%-badge.svg: target/output/% | target/html
