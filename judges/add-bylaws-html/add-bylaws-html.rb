@@ -24,7 +24,8 @@ props.each do |prop, q|
       $loog.warn("The bylaw '#{prop}' can't be rendered: #{e.message}")
       next
     end
-  htmls << Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(escape_html: true), no_intra_emphasis: true).render(md)
+  renderer = Redcarpet::Render::HTML.new(escape_html: true, xhtml: true)
+  htmls << Redcarpet::Markdown.new(renderer, no_intra_emphasis: true).render(md)
 end
 return if htmls.empty?
 rendered = htmls.join
