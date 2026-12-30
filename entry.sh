@@ -6,9 +6,16 @@ set -e -o pipefail
 
 VERSION="${PAGES_ACTION_VERSION:-0.0.0}"
 
-echo "Checking for the latest version of zerocracy/pages-action..."
+# Match the true spellings accepted by the GitHub Actions toolkit.
+case "${INPUT_ADLESS}" in
+    True|TRUE) INPUT_ADLESS=true ;;
+esac
+case "${INPUT_VERBOSE}" in
+    True|TRUE) INPUT_VERBOSE=true ;;
+esac
 
-if [ -z "${LATEST_VERSION}" ]; then
+if [ "${INPUT_ADLESS}" != 'true' ] && [ -z "${LATEST_VERSION}" ]; then
+    echo "Checking for the latest version of zerocracy/pages-action..."
     if command -v curl >/dev/null 2>&1; then
         declare -a curl_args=(-s --max-time 10)
         token="$(printenv "INPUT_GITHUB-TOKEN" || true)"
@@ -17,7 +24,20 @@ if [ -z "${LATEST_VERSION}" ]; then
         if [ -n "${token}" ]; then
             curl_args+=(-H "Authorization: token ${token}")
         fi
-        LATEST_VERSION=$(curl "${curl_args[@]}" https://api.github.com/repos/zerocracy/pages-action/releases/latest | grep '"tag_name"' | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/' || echo "")
+        if ! LATEST_VERSION=$(
+            curl --fail "${curl_args[@]}" https://api.github.com/repos/zerocracy/pages-action/releases/latest |
+                ruby -rjson -e '
+                    begin
+                      release = JSON.parse(STDIN.read)
+                      tag = release["tag_name"] if release.is_a?(Hash)
+                      print tag if tag.is_a?(String)
+                    rescue JSON::ParserError
+                      exit 1
+                    end
+                '
+        ); then
+            LATEST_VERSION=""
+        fi
         if [ -z "${LATEST_VERSION}" ]; then
             echo "Could not fetch latest version from GitHub API"
             LATEST_VERSION=""
@@ -41,27 +61,52 @@ if [ "${INPUT_VERBOSE}" == 'true' ]; then
     set -x
 fi
 
-if [ -z "$1" ]; then
-    SELF=$(cd "$(dirname "$0")" && pwd)
-else
-    SELF=$1
-fi
+SELF=$(CDPATH='' cd -- "${1:-$(dirname -- "$0")}" && pwd)
 
 if [ -z "${JUDGES}" ]; then
     BUNDLE_GEMFILE="${SELF}/Gemfile"
     export BUNDLE_GEMFILE
     JUDGES='bundle exec judges'
 fi
+if [[ "${JUDGES}" == */* && -f "${JUDGES}" ]]; then
+    judges_command=("${JUDGES}")
+else
+    read -r -a judges_command <<< "${JUDGES//$'\n'/ }"
+fi
+if [[ "${judges_command[0]}" == */* && "${judges_command[0]}" != /* ]]; then
+    judges_command[0]="${PWD}/${judges_command[0]}"
+fi
 echo "The 'judges' gem will be started as: '${JUDGES}'"
 
-${JUDGES} --version
+# Each run of "judges" goes to the background and the script waits for it,
+# because Bash runs no trap until a foreground child exits. So a TERM or an
+# INT from a cancelled job reaches "judges" at once, and the script waits for
+# it to stop before cleaning up and exiting with the status of that signal.
+child=''
+run_judges() {
+    "${judges_command[@]}" "$@" &
+    child=$!
+    wait "${child}"
+    child=''
+}
+stop() {
+    if [ -n "${child}" ]; then
+        kill -TERM "${child}" 2>/dev/null || true
+        wait "${child}" || true
+    fi
+    exit "$1"
+}
+trap 'stop 143' TERM
+trap 'stop 130' INT
+
+run_judges --version
 
 if [ -z "${GITHUB_WORKSPACE}" ]; then
     echo 'Probably you are running this script not from GitHub Actions.'
     echo "Use 'make' instead: it configures all environment variables correctly."
     exit 1
 fi
-cd "${GITHUB_WORKSPACE}"
+CDPATH='' cd -- "${GITHUB_WORKSPACE}"
 
 case "${INPUT_URL}" in
     *\?*|*\#*)
@@ -69,7 +114,7 @@ case "${INPUT_URL}" in
         exit 1
         ;;
 esac
-if [ -n "${INPUT_URL}" ] && ! [[ "${INPUT_URL}" =~ ^[hH][tT][tT][pP][sS]?://[^/:@[:space:]][^[:space:]]*$ ]]; then
+if [ -n "${INPUT_URL}" ] && ! [[ "${INPUT_URL}" =~ ^[hH][tT][tT][pP][sS]?://([^/@[:space:]]+@)?(\[[0-9a-fA-F:.]+\]|[^/:@\[[:space:]][^/:@[:space:]]*)(:[0-9]+)?(/[^\?\#[:space:]]*)?$ ]]; then
     echo 'INPUT_URL must be an absolute URL that starts with http:// or https://' >&2
     exit 1
 fi
@@ -78,7 +123,11 @@ echo "The workspace directory is: $(pwd)"
 if [ -z "${INPUT_FACTBASE}" ]; then
     echo "No factbase parameter provided, looking for *.fb files in current directory..."
     fb_files=()
-    for candidate in *.fb .*.fb; do
+    candidates=(*.fb)
+    if ! shopt -q dotglob; then
+        candidates+=(.fb .*.fb)
+    fi
+    for candidate in "${candidates[@]}"; do
         if [ -f "${candidate}" ]; then
             fb_files+=("${candidate}")
         fi
@@ -137,26 +186,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Each run of "judges" goes to the background and the script waits for it,
-# because Bash runs no trap until a foreground child exits. So a TERM or an
-# INT from a cancelled job reaches "judges" at once, and the script waits for
-# it to stop before cleaning up and exiting with the status of that signal.
-child=''
-run_judges() {
-    ${JUDGES} "$@" &
-    child=$!
-    wait "${child}"
-    child=''
-}
-stop() {
-    if [ -n "${child}" ]; then
-        kill -TERM "${child}" 2>/dev/null || true
-        wait "${child}" || true
-    fi
-    exit "$1"
-}
-trap 'stop 143' TERM
-trap 'stop 130' INT
 echo "The staging directory is: ${staging}"
 
 name=$(basename "${INPUT_FACTBASE}")
@@ -168,6 +197,40 @@ if [ -z "${name}" ]; then
     name='factbase'
 fi
 echo "The factbase name is: '${name}'"
+
+# Moving a report onto any symlink in the input path would redirect the next
+# run to the export. Compare directory entries, so unrelated links in the
+# output directory may still be replaced.
+source=${INPUT_FACTBASE}
+if [[ "${source}" != /* ]]; then
+    source="${PWD%/}/${source}"
+fi
+while true; do
+    if [ ! -f "${source}" ]; then
+        echo "Cannot resolve the input factbase: ${source}" >&2
+        exit 1
+    fi
+    source_dir=${source%/*}
+    source_dir=${source_dir:-/}
+    source_file=${source##*/}
+    if [ "${source_dir}" -ef "${INPUT_OUTPUT}" ]; then
+        case "${source_file}" in
+            "${name}.yaml"|"${name}.xml"|"${name}.json"|"${name}.html"|"${name}-vitals.html"|"${name}-badge.svg")
+                echo "Cannot publish over the input factbase: ${source_dir%/}/${source_file}" >&2
+                exit 1
+                ;;
+        esac
+    fi
+    if [ ! -L "${source}" ]; then
+        break
+    fi
+    # The suffix keeps Bash from dropping trailing newlines in the link target.
+    source=$(readlink -n "${source}" && printf .)
+    source=${source%.}
+    if [[ "${source}" != /* ]]; then
+        source="${source_dir%/}/${source}"
+    fi
+done
 
 # Keep minute-to-second conversion within signed 64-bit range: floor((2^63-1)/60).
 max_minutes=153722867280912930
@@ -209,7 +272,7 @@ fi
 # The "judges" splits these lists on commas and keeps the spaces around each
 # name, so "when, what" would mean the columns "when" and " what".
 trimmed() {
-    sed -E 's/[[:space:]]*,[[:space:]]*/,/g; s/^[[:space:]]+//; s/[[:space:]]+$//' <<< "$1"
+    sed -E 's/[[:space:]]*,[[:space:]]*/,/g; s/^[[:space:]]+//; s/[[:space:]]+$//' <<< "${1//$'\n'/ }"
 }
 INPUT_COLUMNS=$(trimmed "${INPUT_COLUMNS}")
 INPUT_HIGHLIGHTED=$(trimmed "${INPUT_HIGHLIGHTED}")
@@ -219,8 +282,9 @@ INPUT_HIDDEN=$(trimmed "${INPUT_HIDDEN}")
 # value in a title attribute. XML, JSON and YAML ignore it, and the vitals
 # page reads every property back from rich.xml. Print the published files
 # from a copy that omits the named properties. The original factbase stays
-# intact for "judges update". A file that is not a factbase (the entry tests
-# stub one) is printed unchanged.
+# intact for "judges update". The private rendering copy keeps _id for
+# ordering facts with identical timestamps. A file that is not a factbase
+# (the entry tests stub one) is printed unchanged.
 printed=${INPUT_FACTBASE}
 refresh_printed() {
     printed=${INPUT_FACTBASE}
@@ -230,7 +294,7 @@ refresh_printed() {
     local status=0
     HIDDEN_PROPERTIES="${INPUT_HIDDEN}" \
         BUNDLE_GEMFILE="${SELF}/Gemfile" \
-        bundle exec ruby -rfactbase - "${INPUT_FACTBASE}" "${staging}/.public.fb" <<'RUBY' || status=$?
+        bundle exec ruby -rfactbase - "${INPUT_FACTBASE}" "${staging}/.public.fb" "${1:-false}" <<'RUBY' &
 bytes = File.binread(ARGV[0])
 exit 2 if bytes.empty?
 source = Factbase.new
@@ -240,6 +304,7 @@ rescue StandardError
   exit 2
 end
 hidden = ENV.fetch('HIDDEN_PROPERTIES', '').split(',').reject(&:empty?)
+hidden.delete('_id') if ARGV[2] == 'true'
 visible = Factbase.new
 source.each do |fact|
   copy = visible.insert
@@ -250,6 +315,9 @@ source.each do |fact|
 end
 File.binwrite(ARGV[1], visible.export)
 RUBY
+    child=$!
+    wait "${child}" || status=$?
+    child=''
     if [ "${status}" -eq 0 ]; then
         printed="${staging}/.public.fb"
         return 0
@@ -350,7 +418,7 @@ run_judges "${gopts[@]}" update \
     --max-cycles 1 \
     "${options[@]}" \
     "${SELF}/judges/" "${INPUT_FACTBASE}"
-refresh_printed
+refresh_printed true
 run_judges "${gopts[@]}" print \
     --format xml \
     --columns "${INPUT_COLUMNS}" \
@@ -385,6 +453,8 @@ while [[ "${url}" == */ ]]; do
 done
 if [ -z "${url}" ] && { [ -z "${GITHUB_REPOSITORY_OWNER}" ] || [ -z "${GITHUB_REPOSITORY}" ]; }; then
     echo "The 'url' parameter is empty and GITHUB_REPOSITORY is not known, the page will have no absolute links"
+elif [ -z "${url}" ] && [ -n "${GITHUB_SERVER_URL}" ] && [ "${GITHUB_SERVER_URL%/}" != 'https://github.com' ]; then
+    echo "Set the 'url' input to the published Pages address on ${GITHUB_SERVER_URL} to enable absolute links."
 elif [ -z "${url}" ]; then
     url=https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}
     repo=${GITHUB_REPOSITORY#*/}
@@ -423,16 +493,16 @@ echo "Calculating integrity hashes for JS files..."
 # Tablesorter 2.32.0 uses $.trim and $.isFunction, removed in jQuery 4.
 # UNPKG serves Chroma's .cjs bundle with a browser-compatible JavaScript MIME type.
 declare -a js_urls=(
-    "https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"
+    "https://cdnjs.cloudflare.com/ajax/libs/jquery/3.8.0/jquery.min.js"
     "https://cdnjs.cloudflare.com/ajax/libs/jquery.tablesorter/2.32.0/js/jquery.tablesorter.min.js"
-    "https://cdn.jsdelivr.net/npm/chart.js@4.6.1"
-    "https://unpkg.com/chroma-js@3.2.0/dist/chroma.min.cjs"
+    "https://cdn.jsdelivr.net/npm/chart.js@4.6.3"
+    "https://unpkg.com/chroma-js@3.3.0/dist/chroma.min.cjs"
 )
 declare -a js_hashes=(
-    "1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs"
+    "y+mmtWM/UTOfSHNDviSCB4KK3sjOB+d26CdhTfXdfo+iil53SyrMmplvPuHHGfaD"
     "ArwQRauoLx1SFi62tbVaz0/5G73uk4P9LSFlRxe0JBRcw1DuzgAFIt0EG8XNtHXp"
-    "Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0"
-    "r8cXlFAps0e3Nzi0QOPFhhjZOCsr+0vMu/HAECigYk5MY9E8LY/L2wlqlwUDK05S"
+    "15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE"
+    "nk/jR5bDKx9yxoGjXnZnxJXXfH4DIVbww1bwAPSk31/1Ec/PX0PIKVszDvWMP8A5"
 )
 js_links=""
 for i in "${!js_urls[@]}"; do
@@ -443,7 +513,10 @@ for i in "${!js_urls[@]}"; do
 done
 js_links="${js_links%$'\n'}"
 
-java -jar "${SELF}/target/saxon.jar" \
+css=$(cat "${SELF}/target/css/main.css")
+js=$(cat "${SELF}/${INPUT_JS_FILE:-target/js/main.js}")
+fbe=$(cd "${SELF}" && bundle info fbe | sed -nE '1s/^[[:space:]]*\*[[:space:]]+fbe[[:space:]]+\(([^)]+)\).*/\1/p') || fbe=''
+java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "-s:${staging}/${name}.rich.xml" \
     "-xsl:${SELF}/target/xsl/vitals.xsl" \
     "-o:${html}" \
@@ -451,7 +524,7 @@ java -jar "${SELF}/target/saxon.jar" \
     "version=${VERSION}" \
     "latest-version=${LATEST_VERSION}" \
     "factbase-bytes=$(wc -c < "${INPUT_FACTBASE}")" \
-    "fbe=$(cd "${SELF}" && bundle info fbe | head -1 | cut -f5 -d' ' | sed s/[\(\)]//g)" \
+    "fbe=${fbe:-unavailable}" \
     "name=${name}" \
     "logo=${logo}" \
     "palette=${palette}" \
@@ -459,13 +532,13 @@ java -jar "${SELF}/target/saxon.jar" \
     "adless=${INPUT_ADLESS}" \
     "css-links=${css_links}" \
     "js-links=${js_links}" \
-    "css=$(cat "${SELF}/target/css/main.css")" \
-    "js=$(cat "${SELF}/${INPUT_JS_FILE:-target/js/main.js}")"
+    "css=${css}" \
+    "js=${js}"
 html-minifier "${html}" --config-file "${SELF}/html-minifier-config.json" -o "${html}"
 echo "HTML generated at: ${html}"
 
 svg=${staging}/${name}-badge.svg
-java -jar "${SELF}/target/saxon.jar" \
+java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "-s:${staging}/${name}.rich.xml" \
     "-xsl:${SELF}/target/xsl/badge.xsl" \
     "-o:${svg}" \
@@ -476,8 +549,9 @@ echo "SVG badge generated at: ${svg}"
 rm "${staging}/${name}.rich.xml"
 
 echo "Publishing generated files to: ${INPUT_OUTPUT}"
-for file in "${staging}"/*; do
-    if [ -f "${file}" ]; then
-        mv -- "${file}" "${INPUT_OUTPUT}/"
-    fi
-done
+ruby "${SELF}/makes/publish.rb" "${staging}" "${INPUT_OUTPUT}" "${name}"
+
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    BUNDLE_GEMFILE="${SELF}/Gemfile" bundle exec ruby "${SELF}/makes/write-summary.rb" \
+        "${INPUT_OUTPUT}/${name}-vitals.html" "${GITHUB_STEP_SUMMARY}"
+fi
