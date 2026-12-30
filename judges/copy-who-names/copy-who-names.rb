@@ -15,7 +15,7 @@ names =
       (exists name))'
   ).each.filter_map do |f|
     next if today && f['when'] && f['when'].min > today
-    login = f['name'].find { |value| !value.to_s.strip.empty? }
+    login = f['name'].find { |value| value.to_s.match?(/[^[:space:]\x00]/) }
     [f, login.to_s.strip] unless login.nil?
   end.sort_by do |f, login|
     stamp = f['when']&.min
@@ -27,6 +27,8 @@ Fbe.fb.query(
     (not (eq what "who-has-name"))
     (or (exists award) (eq what "reconciliation"))
     (exists who)
+    (or (and (absent award) (absent when)) (and (one when) (eq "Time" (type when))))
+    (or (absent _time) (and (one _time) (eq "Time" (type _time))))
     (not (exists who_name)))'
 ).each do |f|
   n = names[f.who]
