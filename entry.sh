@@ -220,7 +220,7 @@ while true; do
     source_file=${source##*/}
     if [ "${source_dir}" -ef "${INPUT_OUTPUT}" ]; then
         case "${source_file}" in
-            "${name}.yaml"|"${name}.xml"|"${name}.json"|"${name}.html"|"${name}-vitals.html"|"${name}-badge.svg")
+            "${name}.yaml"|"${name}.xml"|"${name}.json"|"${name}.html"|"${name}-vitals.html"|"${name}-vitals.json"|"${name}-badge.svg")
                 echo "Cannot publish over the input factbase: ${source_dir%/}/${source_file}" >&2
                 exit 1
                 ;;

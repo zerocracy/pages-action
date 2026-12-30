@@ -25,5 +25,5 @@ env "GITHUB_WORKSPACE=${PWD}" INPUT_FACTBASE=demo.fb INPUT_OUTPUT=reports \
 
 sha256sum -c checksum
 diff <(find reports -mindepth 1 -printf '%P\n' | LC_ALL=C sort) \
-    <(printf '%s\n' demo.yaml demo.xml demo.json demo.html demo-vitals.html demo-badge.svg | LC_ALL=C sort)
+    <(printf '%s\n' demo.yaml demo.xml demo.json demo.html demo-vitals.html demo-vitals.json demo-badge.svg | LC_ALL=C sort)
 grep -Fq 'Release candidate ready.' reports/demo-vitals.html

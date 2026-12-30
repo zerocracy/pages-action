@@ -9,11 +9,15 @@ File.open(path, mode) do |lock|
   lock.flock(File::LOCK_EX)
   pairs = [[name, "#{name}-vitals"]]
   pairs << [name.delete_suffix('-vitals'), name] if name.end_with?('-vitals')
+  extensions = %w[html json]
   pairs.each do |short, long|
     other = name == short ? long : short
-    html = File.join(output, "#{long}.html")
-    next unless File.file?(html) && File.file?(File.join(output, "#{other}-badge.svg"))
-    abort("Cannot publish #{name.inspect}: #{html} belongs to #{other.inspect}. Use a separate output directory.")
+    next unless File.file?(File.join(output, "#{other}-badge.svg"))
+    extensions.each do |ext|
+      shared = File.join(output, "#{long}.#{ext}")
+      next unless File.file?(shared)
+      abort("Cannot publish #{name.inspect}: #{shared} belongs to #{other.inspect}. Use a separate output directory.")
+    end
   end
   files = Dir.glob('*', base: staging).select { |file| File.file?(File.join(staging, file)) }
   blocked = files.find { |file| File.directory?(File.join(output, file)) }

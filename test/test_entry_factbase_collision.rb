@@ -38,6 +38,17 @@ class TestEntryFactbaseCollision < Minitest::Test
     end
   end
 
+  def test_preserves_an_input_link_named_like_the_vitals_summary
+    with_entry do |dir|
+      File.write(File.join(dir, 'report-vitals.json'), 'original factbase')
+      File.symlink('report-vitals.json', File.join(dir, 'report.fb'))
+      stdout, stderr, status = publish(dir, 'report.fb', '.')
+      refute_predicate(status, :success?, "#{stdout}\n#{stderr}")
+      assert_includes(stderr, 'report-vitals.json')
+      assert_equal('original factbase', File.read(File.join(dir, 'report.fb')))
+    end
+  end
+
   def test_resolves_absolute_targets_and_symlinked_output_directories
     with_entry do |dir|
       FileUtils.mkdir_p(File.join(dir, 'published'))

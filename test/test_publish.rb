@@ -25,6 +25,21 @@ class TestPublish < Minitest::Test
     end
   end
 
+  def test_preserves_the_shared_json_path_even_if_the_html_is_missing
+    %w[foo foo-vitals].permutation.each do |first, second|
+      Dir.mktmpdir do |output|
+        message, status = publish(output, first, 'initial')
+        assert_predicate(status, :success?, message)
+        File.delete(File.join(output, 'foo-vitals.html'))
+        before = files(output)
+        message, status = publish(output, second, 'different')
+        refute_predicate(status, :success?, message)
+        assert_includes(message, File.join(output, 'foo-vitals.json'))
+        assert_equal(before, files(output))
+      end
+    end
+  end
+
   def test_checks_ownership_in_a_sticky_output_directory_before_publishing
     skip('Sticky directories require POSIX file permissions') if File::ALT_SEPARATOR
     Dir.mktmpdir do |output|
@@ -58,7 +73,7 @@ class TestPublish < Minitest::Test
 
   def publish(output, name, content, *options)
     Dir.mktmpdir do |staging|
-      %w[.html -vitals.html -badge.svg .xml .json .yaml].each do |suffix|
+      %w[.html -vitals.html -vitals.json -badge.svg .xml .json .yaml].each do |suffix|
         File.write(File.join(staging, "#{name}#{suffix}"), content)
       end
       Open3.capture2e(RbConfig.ruby, *options, File.expand_path('../makes/publish.rb', __dir__), staging, output, name)
