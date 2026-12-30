@@ -14,7 +14,15 @@
     at all answers with nothing, the way reading the property directly did.
     -->
     <xsl:param name="w" as="element()*"/>
-    <xsl:sequence select="min(for $v in ($w/v, $w[not(v)])[. castable as xs:dateTime] return xs:dateTime($v))"/>
+    <xsl:sequence select="min(for $v in ($w/v, $w[not(v)]) return if ($v castable as xs:dateTime) then xs:dateTime($v) else z:imported-instant($v))"/>
+  </xsl:function>
+  <xsl:function name="z:imported-instant" as="xs:dateTime?">
+    <!-- Imported ISO strings may use +0530 or +05 where XML Schema requires +05:30 or +05:00. -->
+    <xsl:param name="value" as="xs:string"/>
+    <xsl:variable name="stamp" select="upper-case(normalize-space($value))"/>
+    <xsl:variable name="offset" select="replace($stamp, '(T.*[+-]\d{2})(\d{2})$', '$1:$2')"/>
+    <xsl:variable name="normalized" select="replace($offset, '(T.*[+-]\d{2})$', '$1:00')"/>
+    <xsl:sequence select="if ($normalized castable as xs:dateTime) then xs:dateTime($normalized) else ()"/>
   </xsl:function>
   <xsl:function name="z:day" as="xs:string">
     <!--
