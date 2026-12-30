@@ -92,6 +92,6 @@
   </xsl:template>
   <xsl:function name="z:dimensions" as="element()*">
     <xsl:param name="facts" as="element(f)*"/>
-    <xsl:sequence select="$facts/*[contains(name(), '_') and not(starts-with(name(), '_')) and normalize-space(z:value(.)) != '']"/>
+    <xsl:sequence select="$facts/*[contains(name(), '_') and not(starts-with(name(), '_')) and normalize-space(z:value(.)) != '' and (not((@t, v[1]/@t) = 'F') or exists(z:num(.)))]"/>
   </xsl:function>
 </xsl:stylesheet>

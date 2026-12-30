@@ -28,7 +28,7 @@ class TestVitalsSummary < Minitest::Test
     summary, html = render_summary(
       '<f><when>2026-11-01T00:00:00Z</when><award>5</award><who>2</who></f>' \
       '<f><when>2026-11-02T00:00:00Z</when><award>3</award><who_name>jeff</who_name></f>' \
-      '<f><when>2026-11-03T00:00:00Z</when><award>2</award><who_name>Jeff</who_name></f>'
+      '<f><when>2026-11-03T00:00:00Z</when><award>2</award><who_name>  Jeff&#x9;</who_name></f>'
     )
     assert_equal(2, summary.fetch('contributors'))
     assert_includes(html, '10 total points earned, 2 contributors.')
