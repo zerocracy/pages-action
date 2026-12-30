@@ -12,6 +12,7 @@
  */
 function qo_line_controls(controls, data) {
   const selector = controls.querySelector('select');
+  const listeners = new globalThis.AbortController();
   const visible = controls.querySelector('input');
   for (const dataset of data.datasets) {
     const option = document.createElement('option');
@@ -44,14 +45,19 @@ function qo_line_controls(controls, data) {
       selector.addEventListener('change', () => {
         sync(chart);
         points();
-      });
+      }, { signal: listeners.signal });
       visible.addEventListener('change', () => {
         chart.setDatasetVisibility(selector.selectedIndex, visible.checked);
         chart.update();
-      });
+      }, { signal: listeners.signal });
       controls.hidden = false;
     },
-    afterUpdate: sync
+    afterUpdate: sync,
+    afterDestroy() {
+      listeners.abort();
+      selector.replaceChildren();
+      controls.hidden = true;
+    }
   };
 }
 
