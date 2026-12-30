@@ -51,10 +51,9 @@ class TestVitals < Minitest::Test
   end
 
   def test_validate_html_via_w3c
-    WebMock.enable_net_connect!
-    skip('not online') unless online?
-    html = generate_vitals_html
-    begin
+    WebMock.enable_net_connect! do
+      skip('not online') unless online?
+      html = generate_vitals_html
       v = W3CValidators::NuValidator.new.validate_text(html)
       errors = v.errors.map { |e| "  Line #{e.line}: #{e.message.strip}" }.join("\n")
       assert_empty(v.errors, "W3C validation errors:\n#{errors}\n\nHTML:\n#{html}")
@@ -65,10 +64,20 @@ class TestVitals < Minitest::Test
       output, status = Open3.capture2e('java', '-Xss4m', '-jar', jar, '--errors-only', '-', stdin_data: html)
       assert_predicate(status, :success?, output)
     rescue Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
-           SocketError, Net::OpenTimeout, Net::ReadTimeout,
-           W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
-           OpenSSL::SSL::SSLError
+      SocketError, Net::OpenTimeout, Net::ReadTimeout,
+      W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
+      OpenSSL::SSL::SSLError
       skip('W3C validator unavailable')
+    end
+  end
+
+  def test_skipping_the_validator_preserves_the_network_policy_for_the_next_test
+    WebMock.disable_net_connect!(allow_localhost: true) do
+      validation = self.class.new('test_validate_html_via_w3c')
+      validation.define_singleton_method(:online?) { false }
+      assert_predicate(validation.run, :skipped?)
+      refute(WebMock.net_connect_allowed?('https://api.github.com'))
+      assert(WebMock.net_connect_allowed?('http://localhost'))
     end
   end
 
@@ -504,6 +513,19 @@ class TestVitals < Minitest::Test
 
   def test_uses_the_supplied_logo_as_the_favicon
     assert_match(/<link rel="icon"\s+href="x"/, generate_vitals_html(adless: 'true'))
+  end
+
+  def test_omits_the_logo_and_the_favicon_when_the_logo_is_empty
+    params = {
+      'today' => '2024-09-26T04:04:04Z', 'name' => 'test', 'url' => 'https://example.com', 'version' => '0.0.1',
+      'latest-version' => '0.0.1', 'fbe' => '0.0.50', 'css-links' => '', 'js-links' => '', 'css' => 'body{}',
+      'js' => '', 'adless' => 'true'
+    }
+    empty = xslt('<xsl:apply-imports/>', '<fb/>', params.merge('logo' => ''))
+    assert_empty(empty.xpath("//img[@alt='logo'] | //link[@rel='icon']"), empty)
+    given = xslt('<xsl:apply-imports/>', '<fb/>', params.merge('logo' => 'x'))
+    assert_equal(['x'], given.xpath("//img[@alt='logo']/@src").map(&:value), given)
+    assert_equal(['x'], given.xpath("//link[@rel='icon']/@href").map(&:value), given)
   end
 
   def test_does_not_declare_a_non_svg_logo_as_svg
