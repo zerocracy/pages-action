@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
+# SPDX-License-Identifier: MIT
+---
+input:
+  -
+    what: pmp
+    area: hr
+    a: '(award (explain "[x](javascript:alert(1))") (give 4 "a"))'
+    b: '(award (explain "[y](https://example.com)") (give 5 "b"))'
+expected:
+  - /fb[count(f)=2]
+  - /fb/f[what='bylaws' and contains(html, '[x](javascript:alert(1))')]
+  - /fb/f[what='bylaws' and not(contains(html, 'href="javascript:'))]
+  - /fb/f[what='bylaws' and contains(html, 'href="https://example.com"')]
