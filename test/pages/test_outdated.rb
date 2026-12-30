@@ -117,6 +117,39 @@ class TestOutdated < Minitest::Test
     )
   end
 
+  def test_warns_consistently_for_unzoned_times
+    stamps = %w[
+      2026-10-04T12:00:00 2026-10-04T12:00:00.000
+      2026-10-04T12:00:00Z 2026-10-04T07:00:00-05:00 2026-10-04T17:30:00+05:30
+    ]
+    script = <<~JS
+      const warnings = [];
+      let stamp;
+      let now;
+      Date.now = () => Date.parse(now);
+      global.$ = (selector) => {
+        if (typeof selector === 'function') { return; }
+        if (selector === '#generated-time') { return { attr: () => stamp }; }
+        if (selector === '#report-cutoff') { return { attr: () => now }; }
+        if (selector === '#page-outdated-warning') { return { length: 0 }; }
+        if (selector === 'footer') { return { prepend: () => warnings.push([stamp, now]) }; }
+      };
+      #{File.read(File.join(__dir__, '../../js/outdated.js'))}
+      for (stamp of #{stamps.to_json}) {
+        now = '2026-10-05T11:59:00Z';
+        displayOutdatedWarning();
+        now = '2026-10-05T12:01:00Z';
+        displayOutdatedWarning();
+      }
+      process.stdout.write(JSON.stringify(warnings));
+    JS
+    %w[UTC America/Los_Angeles Asia/Tokyo].each do |zone|
+      out, status = Open3.capture2({ 'TZ' => zone }, 'node', '-e', script)
+      assert_predicate(status, :success?, out)
+      assert_equal(stamps.product(['2026-10-05T12:01:00Z']), JSON.parse(out), zone)
+    end
+  end
+
   def test_warns_once_when_an_open_page_becomes_outdated
     clock = <<~JS
       const date = '2026-10-04T12:00:00Z';
