@@ -54,6 +54,24 @@ class TestLatestAssessment < Minitest::Test
     assert_equal(2, summaries.first.total, fb.to_json)
   end
 
+  def test_uses_a_nonblank_text_value_from_the_latest_assessment
+    fb = Factbase.new
+    earlier = fb.insert
+    earlier.what = 'assessment'
+    earlier.when = Time.parse('2024-07-01T00:00:00Z')
+    earlier.text = 'Previous assessment'
+    latest = fb.insert
+    latest.what = 'assessment'
+    latest.when = Time.parse('2024-07-03T00:00:00Z')
+    latest.text = '   '
+    latest.text = 'Current assessment'
+    load_it('latest-assessment', fb, 'today' => '2024-07-05T00:00:00Z')
+    summary = fb.query('(eq what "latest-assessment")').each.first
+    assert_equal('Current assessment', summary.text)
+    assert_equal(latest.when, summary.when)
+    assert_equal(2, summary.total)
+  end
+
   def test_removes_a_stale_summary_when_no_assessments_remain
     fb = Factbase.new
     stale = fb.insert
@@ -82,5 +100,23 @@ class TestLatestAssessment < Minitest::Test
     assert_equal(1, summaries.size, fb.to_json)
     assert_equal('Valid assessment', summaries.first.text, fb.to_json)
     assert_equal(1, summaries.first.total, fb.to_json)
+  end
+
+  def test_refresh_keeps_the_source_assessment_sharing_the_summary_id
+    fb = Factbase.new
+    source = fb.insert
+    source._id = 7
+    source.what = 'assessment'
+    source.when = Time.utc(2024, 6, 10)
+    source.text = 'Release completed.'
+    stale = fb.insert
+    stale._id = 7
+    stale.what = 'latest-assessment'
+    stale.text = 'Waiting for release.'
+    before = fb.export
+    loog = Loog::Buffer.new
+    load_it('latest-assessment', fb, { 'today' => '2024-06-15T00:00:00Z' }, loog)
+    assert_equal(before, fb.export)
+    assert_includes(loog.to_s, 'a summary ID is shared')
   end
 end

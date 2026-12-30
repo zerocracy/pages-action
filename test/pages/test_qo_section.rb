@@ -27,12 +27,33 @@ class TestQoSection < Minitest::Test
     table = xml.at_xpath('//details[@id="quality-of-service-lines"]/table')
     refute_nil(table, xml)
     assert_equal('Chart values', table.at_xpath('caption').text)
-    assert_equal(%w[Week Value], table.xpath('thead/tr/th[@scope="col"]').map(&:text))
+    assert_equal(['Week', 'Relative change'], table.xpath('thead/tr/th[@scope="col"]').map(&:text))
     refute_nil(table.at_xpath('tbody'), xml)
     data = xml.at_xpath('//script').text
     assert_includes(data, "fullDates:['5 JUL 2024','8 JUL 2024']")
     assert_includes(data, 'data:[0,null]')
     assert_includes(data, 'data:[2,3]')
+  end
+
+  def test_identifies_relative_changes_only_in_normalized_charts
+    facts = [%w[quality-of-service n_composite], %w[quantity-of-deliverables n_total_issues], %w[earned-value n_cpi]]
+    input =
+      facts.map do |name, metric|
+        "<f><when>2024-07-15T12:00:00Z</when><what>#{name}</what><#{metric}>0.5</#{metric}></f>"
+      end
+    xml = xslt(<<~XSL, "<fb>#{input.join}</fb>", 'today' => '2024-07-16T00:00:00Z')
+      <r><xsl:for-each select="/fb/f"><section><xsl:call-template name="qo-section">
+        <xsl:with-param name="what" select="string(what)"/>
+        <xsl:with-param name="title" select="string(what)"/>
+      </xsl:call-template></section></xsl:for-each></r>
+    XSL
+    qos, qod, eva = xml.xpath('/r/section')
+    [qos, qod].each do |section|
+      assert_includes(section.xpath('p').text, 'first measurement')
+      assert_equal('Relative change', section.at_xpath('.//thead/tr/th[2]').text)
+    end
+    refute_includes(eva.xpath('p').text, 'first measurement')
+    assert_equal('Value', eva.at_xpath('.//thead/tr/th[2]').text)
   end
 
   def test_places_the_line_picker_beside_its_chart
@@ -90,6 +111,66 @@ class TestQoSection < Minitest::Test
     assert_equal(15, hues.uniq.size, xml)
   end
 
+  def test_resolves_simultaneous_weekly_measurements_by_numeric_fact_id
+    facts =
+      [
+        ['2', '2024-07-03T10:00:00Z', '<n_composite>0.5</n_composite><n_latency>0.3</n_latency>'],
+        ['10', '2024-07-03T12:00:00+02:00', '<n_composite>1.5</n_composite>'],
+        ['20', '2024-07-02T10:00:00Z', '<n_composite>0.7</n_composite>'],
+        ['21', '2024-07-04T10:00:00Z', '<n_composite>NaN</n_composite>']
+      ].map do |id, time, fields|
+        "<f><_id>#{id}</_id><when>#{time}</when><what>quality-of-service</what>#{fields}</f>"
+      end
+    [facts, facts.reverse].each do |order|
+      xml = xslt(<<~XSL, "<fb>#{order.join}</fb>", 'today' => '2024-07-05T00:00:00Z')
+        <r><xsl:call-template name="qo-section">
+          <xsl:with-param name="what" select="'quality-of-service'"/>
+          <xsl:with-param name="title" select="'QoS'"/>
+        </xsl:call-template></r>
+      XSL
+      script = xml.at_xpath('//script').text
+      assert_match(/label:'Composite',[^}]*data:\[1\.5\]/, script)
+      assert_match(/label:'Latency',[^}]*data:\[0\.3\]/, script)
+    end
+  end
+
+  def test_keeps_document_order_for_simultaneous_weekly_measurements_without_ids
+    xml = xslt(
+      <<~XSL,
+        <r><xsl:call-template name="qo-section">
+          <xsl:with-param name="what" select="'quantity-of-deliverables'"/>
+          <xsl:with-param name="title" select="'QoD'"/>
+        </xsl:call-template></r>
+      XSL
+      <<~XML,
+        <fb>
+          <f><when>2024-07-03T10:00:00Z</when><what>quantity-of-deliverables</what><n_total_issues>2</n_total_issues></f>
+          <f><when>2024-07-03T10:00:00Z</when><what>quantity-of-deliverables</what><n_total_issues>1</n_total_issues></f>
+        </fb>
+      XML
+      'today' => '2024-07-05T00:00:00Z'
+    )
+    assert_includes(xml.at_xpath('//script').text, 'data:[1]')
+  end
+
+  def test_keeps_the_last_finite_value_of_a_metric_in_each_week
+    records = [
+      ['2024-07-01', '<n_cpi>0.8</n_cpi><n_spi>1</n_spi>'],
+      ['2024-07-02', '<n_cpi>1.2</n_cpi>'],
+      ['2024-07-05', '<n_cpi>NaN</n_cpi><n_spi>1.5</n_spi>'],
+      ['2024-07-08', '<n_cpi>INF</n_cpi>']
+    ].map { |day, fields| "<f><when>#{day}T00:00:00Z</when><what>earned-value</what>#{fields}</f>" }.join
+    xml = xslt(
+      "<r><xsl:call-template name='qo-section'>" \
+      "<xsl:with-param name='what' select=\"'earned-value'\"/>" \
+      "<xsl:with-param name='title' select=\"'EVA'\"/></xsl:call-template></r>",
+      "<fb>#{records}</fb>", 'today' => '2024-07-09T00:00:00Z'
+    )
+    script = xml.xpath('//script').map(&:content).join
+    assert_match(/label:'CPI',[^}]*data:\[1\.2,null\]/, script)
+    assert_match(/label:'SPI',[^}]*data:\[1\.5,null\]/, script)
+  end
+
   def test_takes_the_latest_value_of_each_metric_within_a_week
     xml = xslt(
       "<r><xsl:call-template name='qo-section'>" \
@@ -109,6 +190,21 @@ class TestQoSection < Minitest::Test
     assert_includes(script, "label:'Composite',borderColor:'orange',data:[0.5,0.6]", xml)
     assert_match(/label:'Average Issue Lifetime',[^}]*data:\[0\.2,null\]/, script, xml)
     assert_match(/label:'Average Pull Lifetime',[^}]*data:\[0\.3,null\]/, script, xml)
+  end
+
+  def test_draws_every_chart_on_its_own_canvas
+    %w[quality-of-service earned-value].each do |what|
+      xml = xslt(
+        "<r><xsl:call-template name='qo-section'>" \
+        "<xsl:with-param name='what' select=\"'#{what}'\"/>" \
+        "<xsl:with-param name='title' select=\"'Chart'\"/>" \
+        '</xsl:call-template></r>',
+        "<fb><f><when>2024-07-03T22:22:22Z</when><what>#{what}</what><n_alpha>0.1</n_alpha></f></fb>",
+        'today' => '2024-09-26T04:04:04Z'
+      )
+      assert_equal([what], xml.xpath('//canvas/@id').map(&:value), xml)
+      assert_equal([what], xml.xpath('//script').map(&:content).join.scan(/qo_render\('([^']*)'/).flatten, xml)
+    end
   end
 
   def test_snake_case_to_title
@@ -307,6 +403,8 @@ class TestQoSection < Minitest::Test
     js = xml.xpath('//script').map(&:content).join
     assert_includes(js, "label:'CPI'", xml)
     assert_includes(js, "label:'SPI'", xml)
+    refute_includes(js[/\{label:'CPI'[^}]*\}/], 'hidden:true', xml)
+    refute_includes(js[/\{label:'SPI'[^}]*\}/], 'hidden:true', xml)
   end
 
   def test_shows_fact_taken_exactly_at_today_as_last_point
@@ -324,6 +422,43 @@ class TestQoSection < Minitest::Test
   def test_gives_each_metric_its_fixed_hue
     hues = qos_two_weeks.scan(/label:'([^']+)',borderColor:chroma\.hsl\((\d+),/).to_h
     assert_equal({ 'Alpha' => '138', 'Beta' => '275', 'Gamma' => '190' }, hues, 'the hues of the lines moved')
+  end
+
+  def test_hides_secondary_metrics_by_default
+    xml = xslt(
+      "<r><xsl:call-template name='qo-section'>" \
+      "<xsl:with-param name='what' select=\"'quality-of-service'\"/>" \
+      "<xsl:with-param name='title' select=\"'QoS'\"/>" \
+      '</xsl:call-template></r>',
+      '<fb><f><when>2024-07-03T22:22:22Z</when><what>quality-of-service</what>' \
+      '<n_composite>0.5</n_composite><n_average_issue_lifetime>0.2</n_average_issue_lifetime></f></fb>',
+      'today' => '2024-09-26T04:04:04Z'
+    )
+    script = xml.xpath('//script').map(&:content).join
+    assert_match(/\{label:'Composite'[^}]*\}/, script, xml)
+    assert_match(/\{label:'Average Issue Lifetime'[^}]*\}/, script, xml)
+    assert_includes(script[/\{label:'Average Issue Lifetime'[^}]*\}/], 'hidden:true', xml)
+    refute_includes(script[/\{label:'Composite'[^}]*\}/], 'hidden:true', xml)
+  end
+
+  def test_hides_a_secondary_metric_even_when_its_color_is_configured
+    xml = xslt(
+      "<r><xsl:call-template name='qo-section'>" \
+      "<xsl:with-param name='what' select=\"'quality-of-service'\"/>" \
+      "<xsl:with-param name='title' select=\"'QoS'\"/>" \
+      "<xsl:with-param name='colors' select=\"'n_average_issue_lifetime:red'\"/>" \
+      '</xsl:call-template></r>',
+      '<fb><f><when>2024-07-01T10:00:00Z</when><what>quality-of-service</what>' \
+      '<n_average_issue_lifetime>0.2</n_average_issue_lifetime></f>' \
+      '<f><when>2024-07-09T10:00:00Z</when><what>quality-of-service</what>' \
+      '<n_average_issue_lifetime>0.3</n_average_issue_lifetime></f></fb>',
+      'today' => '2024-09-26T04:04:04Z'
+    )
+    series = xml.xpath('//script').map(&:content).join[/\{label:'Average Issue Lifetime'[^}]*\}/]
+    refute_nil(series, xml)
+    assert_includes(series, "borderColor:'red'", xml)
+    assert_includes(series, 'hidden:true', xml)
+    assert_includes(series, 'data:[0.2,0.3]', xml)
   end
 
   private
