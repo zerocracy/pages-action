@@ -9,6 +9,8 @@ require_relative 'test__helper'
 
 class TestCompiled < Minitest::Test
   def test_accumulates_coverage_across_runs
+    local = !Coverage.running?
+    Coverage.start(lines: true, eval: true) if local
     Dir.mktmpdir do |dir|
       file = File.join(dir, 'judge.rb')
       File.write(file, "return if $fb.empty?\n$fb << :visited\n")
@@ -25,6 +27,8 @@ class TestCompiled < Minitest::Test
       assert_equal(File.readlines(file).size, lines.size)
       assert_equal(1, lines.fetch(1))
     end
+  ensure
+    Coverage.result if local && Coverage.running?
   end
 
   def test_keeps_methods_private_to_each_judge
