@@ -130,7 +130,6 @@ class TestOutdated < Minitest::Test
       global.$ = (selector) => {
         if (typeof selector === 'function') { return; }
         if (selector === '#generated-time') { return { attr: () => stamp }; }
-        if (selector === '#report-cutoff') { return { attr: () => now }; }
         if (selector === '#page-outdated-warning') { return { length: 0 }; }
         if (selector === 'footer') { return { prepend: () => warnings.push([stamp, now]) }; }
       };
