@@ -105,6 +105,42 @@ class TestCopyWhoNames < Minitest::Test
     assert_equal(['alice'], current['who_name'])
   end
 
+  def test_keeps_recorded_logins_when_enriching_later_recipients
+    fb = Factbase.new
+    identity = fb.insert
+    identity.what = 'who-has-name'
+    identity.who = 42
+    identity.name = 'current'
+    identity.when = Time.utc(2025, 2, 1)
+    payment = fb.insert
+    payment.what = 'reconciliation'
+    payment.who = 42
+    payment.when = Time.utc(2025, 1, 3)
+    payment.who_name = 'former'
+    awards =
+      [1, 2].map do |month|
+        fact = fb.insert
+        fact.what = 'award'
+        fact.who = 42
+        fact.award = 5
+        fact.why = 'for contributing'
+        fact.when = Time.utc(2025, month, 2)
+        fact
+      end
+    awards.first.who_name = 'former'
+    fresh = fb.insert
+    fresh.what = 'reconciliation'
+    fresh.who = 42
+    fresh.when = Time.utc(2025, 2, 3)
+    2.times do
+      load_it('copy-who-names', fb)
+      assert_equal(['current'], awards.last['who_name'])
+      assert_equal(['current'], fresh['who_name'])
+      assert_equal(['former'], awards.first['who_name'])
+      assert_equal(['former'], payment['who_name'])
+    end
+  end
+
   def test_copies_the_name_to_a_fact_of_the_same_person
     fb = Factbase.new
     n = fb.insert
