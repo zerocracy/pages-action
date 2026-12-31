@@ -16,7 +16,7 @@ end
 htmls = []
 props.each do |prop, q|
   next unless q.is_a?(String)
-  next unless q.match?(/\A\s*\(\s*award\b/)
+  next unless q.gsub(/#[^\n]*/, '').match?(/\A\s*\(\s*award\b/)
   md =
     begin
       Fbe::Award.new(q).bylaw.markdown
@@ -24,7 +24,8 @@ props.each do |prop, q|
       $loog.warn("The bylaw '#{prop}' can't be rendered: #{e.message}")
       next
     end
-  htmls << Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(escape_html: true), no_intra_emphasis: true).render(md)
+  renderer = Redcarpet::Render::HTML.new(escape_html: true, xhtml: true)
+  htmls << Redcarpet::Markdown.new(renderer, no_intra_emphasis: true).render(md)
 end
 return if htmls.empty?
 rendered = htmls.join
