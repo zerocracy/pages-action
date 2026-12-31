@@ -64,10 +64,11 @@ class TestLatestAssessment < Minitest::Test
     latest.what = 'assessment'
     latest.when = Time.parse('2024-07-03T00:00:00Z')
     latest.text = '   '
-    latest.text = 'Current assessment'
+    latest.text = "\u00a0"
+    latest.text = "Current\u00a0assessment"
     load_it('latest-assessment', fb, 'today' => '2024-07-05T00:00:00Z')
     summary = fb.query('(eq what "latest-assessment")').each.first
-    assert_equal('Current assessment', summary.text)
+    assert_equal("Current\u00a0assessment", summary.text)
     assert_equal(latest.when, summary.when)
     assert_equal(2, summary.total)
   end
@@ -95,10 +96,67 @@ class TestLatestAssessment < Minitest::Test
     empty.what = 'assessment'
     empty.when = Time.parse('2024-07-03T00:00:00Z')
     empty.text = '   '
+    empty.text = "\u2003"
     load_it('latest-assessment', fb, 'today' => '2024-07-05T00:00:00Z')
     summaries = fb.query('(eq what "latest-assessment")').each.to_a
     assert_equal(1, summaries.size, fb.to_json)
     assert_equal('Valid assessment', summaries.first.text, fb.to_json)
     assert_equal(1, summaries.first.total, fb.to_json)
+  end
+
+  def test_collapses_two_matching_summaries_even_when_the_first_is_current
+    fb = Factbase.new
+    source = fb.insert
+    source.what = 'assessment'
+    source.when = Time.utc(2024, 6, 15)
+    source.text = 'Current'
+    2.times do |index|
+      summary = fb.insert
+      summary._id = index + 1
+      summary.what = 'latest-assessment'
+      summary.when = source.when
+      summary.text = source.text
+      summary.total = 1
+    end
+    load_it('latest-assessment', fb, 'today' => '2024-06-16T00:00:00Z')
+    summaries = fb.query('(eq what "latest-assessment")').each.to_a
+    assert_equal(1, summaries.size)
+    assert_equal([source.text], summaries.first['text'])
+    assert_equal(1, summaries.first.total)
+  end
+
+  def test_repairs_a_summary_with_an_extra_stale_text_value
+    fb = Factbase.new
+    source = fb.insert
+    source.what = 'assessment'
+    source.when = Time.utc(2024, 7, 1)
+    source.text = 'Published'
+    options = { 'today' => '2024-07-02T00:00:00Z' }
+    load_it('latest-assessment', fb, options)
+    summary = fb.query('(eq what "latest-assessment")')
+    summary.each.first.text = 'Obsolete'
+    assert_equal(%w[Published Obsolete], summary.each.first['text'])
+    load_it('latest-assessment', fb, options)
+    assert_equal([source.text], summary.each.first['text'])
+    assert_equal([1], summary.each.first['total'])
+    assert_equal([source.when], summary.each.first['when'])
+  end
+
+  def test_refresh_keeps_the_source_assessment_sharing_the_summary_id
+    fb = Factbase.new
+    source = fb.insert
+    source._id = 7
+    source.what = 'assessment'
+    source.when = Time.utc(2024, 6, 10)
+    source.text = 'Release completed.'
+    stale = fb.insert
+    stale._id = 7
+    stale.what = 'latest-assessment'
+    stale.text = 'Waiting for release.'
+    before = fb.export
+    loog = Loog::Buffer.new
+    load_it('latest-assessment', fb, { 'today' => '2024-06-15T00:00:00Z' }, loog)
+    assert_equal(before, fb.export)
+    assert_includes(loog.to_s, 'a summary ID is shared')
   end
 end
