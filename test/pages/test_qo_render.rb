@@ -148,6 +148,43 @@ class TestQoRender < Minitest::Test
     assert_equal([true, false, ['Commits'], ['Commits']], JSON.parse(out))
   end
 
+  def test_routes_line_controls_to_their_own_chart_on_vitals
+    source = File.read(File.join(__dir__, '../../js/qo-section.js'))
+    script = <<~JS
+      #{source}
+      const ids = ['quality-of-service', 'quantity-of-deliverables', 'earned-value'];
+      const elements = new Map();
+      const changes = [];
+      global.document = { createElement: () => ({}), getElementById: id => elements.get(id) };
+      global.Chart = class {
+        constructor(canvas, config) {
+          this.id = canvas.id;
+          config.plugins.forEach(plugin => plugin.afterInit(this));
+        }
+        isDatasetVisible() { return true; }
+        setDatasetVisibility(index, visible) { changes.push([this.id, index, visible]); }
+        update() {}
+      };
+      const inputs = ids.map(id => {
+        const input = new EventTarget();
+        const select = Object.assign(new EventTarget(), { selectedIndex: 0, add() {} });
+        elements.set(id, { id, parentNode: { style: {} } });
+        elements.set(id + '-lines', { querySelector: name => ({ input, select })[name] });
+        return input;
+      });
+      ids.forEach(id => qo_render(id, { datasets: [{ label: id }] }));
+      for (const index of [2, 0, 1]) {
+        inputs[index].checked = false;
+        inputs[index].dispatchEvent(new Event('change'));
+      }
+      process.stdout.write(JSON.stringify(changes));
+    JS
+    out, status = Open3.capture2('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    names = %w[earned-value quality-of-service quantity-of-deliverables]
+    assert_equal(names.map { |id| [id, 0, false] }, JSON.parse(out))
+  end
+
   def test_updates_motion_preferences_until_the_chart_is_destroyed
     source = File.read(File.join(__dir__, '../../js/qo-section.js'))
     script = <<~JS
