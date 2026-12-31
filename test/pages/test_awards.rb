@@ -284,8 +284,9 @@ class TestAwards < Minitest::Test
       amount = Nokogiri::XML(output).root
       assert_equal('12', amount['amount'])
       assert_equal('12', amount.at_xpath('td').text)
-      calls = Nokogiri::HTML(File.read(profile)).xpath('//td[.="xsl:function z:same-login"]/following-sibling::td[1]')
-      assert_operator(calls.text.to_i, :<=, 4)
+      cell = Nokogiri::HTML(File.read(profile)).at_xpath('//td[.="xsl:function z:same-login"]/following-sibling::td[1]')
+      refute_nil(cell)
+      assert_operator(Integer(cell.text, 10), :<=, 4)
     end
   end
 
