@@ -51,6 +51,43 @@ class TestWriteSummary < Minitest::Test
     assert_equal("Existing summary\n\n\n<p>Sum &lt;10&gt; &amp; ok</p>\n", text)
   end
 
+  def test_body_cannot_add_a_publication_link_to_a_local_report
+    page = <<~HTML
+      <html>
+        <head><meta name="description" content="Local report"></head>
+        <body><meta property="og:url" content="https://example.com/embedded"></body>
+      </html>
+    HTML
+    assert_equal("<p>Local report</p>\n", raw_summary_for(page, ''))
+  end
+
+  def test_body_cannot_supply_a_missing_description
+    page = <<~HTML
+      <html>
+        <head><meta property="og:url" content="https://example.com/vitals"></head>
+        <body><section><meta name="description" content="Section note"></section></body>
+      </html>
+    HTML
+    assert_equal(
+      "<p><a href=\"https://example.com/vitals\">View published report</a></p>\n",
+      raw_summary_for(page, '')
+    )
+  end
+
+  def test_body_only_metadata_leaves_the_previous_step_intact
+    page = <<~HTML
+      <html>
+        <head><title>Report</title></head>
+        <body>
+          <meta name="description" content="Embedded content">
+          <meta property="og:url" content="https://example.com/embedded">
+        </body>
+      </html>
+    HTML
+    previous = "## Build\nFinished"
+    assert_equal(previous, raw_summary_for(page, previous))
+  end
+
   def test_escapes_html_in_publication_url_without_description
     html = '<meta property="og:url" content="https://example.org/r?a=1&amp;b=2">'
     text = raw_summary_for(html)
