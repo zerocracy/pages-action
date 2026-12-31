@@ -9,6 +9,24 @@ require 'tmpdir'
 require_relative '../test__helper'
 
 class TestMakefileValidation < Minitest::Test
+  def test_does_not_skip_fixture_assertions_when_a_name_matches_another_vitals_page
+    Dir.mktmpdir do |dir|
+      FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
+      %w[tests target/html target/output/sample].each { |path| FileUtils.mkdir_p(File.join(dir, path)) }
+      File.write(File.join(dir, 'tests/sample.yml'), "- xpaths: /html\n")
+      File.write(File.join(dir, 'tests/sample-vitals.yml'), "- xpaths: /html/body/missing\n")
+      File.write(File.join(dir, 'target/output/sample/sample-vitals.html'), '<html/>')
+      File.write(File.join(dir, 'local.mk'), "include Makefile\ntarget/output/sample: ; @:\n")
+      path = 'target/html/sample-vitals.html'
+      File.write(File.join(dir, path), 'previous')
+      out, status = Open3.capture2e('make', '-f', 'local.mk', path, chdir: dir)
+      refute_predicate(status, :success?, out)
+      assert_includes(out, 'tests/sample-vitals.yml')
+      assert_includes(out, 'tests/sample.yml')
+      assert_equal('previous', File.read(File.join(dir, path)))
+    end
+  end
+
   def test_restores_deleted_badge_and_vitals_files_for_an_existing_fixture
     Dir.mktmpdir do |dir|
       FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
@@ -75,11 +93,13 @@ class TestMakefileValidation < Minitest::Test
       }.each do |file, offset|
         File.utime(before + offset, before + offset, File.join(dir, file))
       end
-      File.write("#{dir}/tests/sample.yml", "- xpaths: /html/body/missing\n")
-      File.utime(before + 60, before + 60, "#{dir}/tests/sample.yml")
-      stdout, stderr, status = Open3.capture3(*command)
-      refute_predicate(status, :success?, "Changed XPath was not checked: #{stdout}\n#{stderr}")
-      assert_includes(stderr, 'XPath set is empty')
+      ['/html/body/missing', 'count(/html/body/p) = 2'].each do |xpath|
+        File.write("#{dir}/tests/sample.yml", "- xpaths: #{xpath}\n")
+        File.utime(before + 60, before + 60, "#{dir}/tests/sample.yml")
+        stdout, stderr, status = Open3.capture3(*command)
+        refute_predicate(status, :success?, "Changed XPath was not checked: #{stdout}\n#{stderr}")
+        assert_includes(stderr, xpath)
+      end
     end
   end
 end

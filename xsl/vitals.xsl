@@ -85,7 +85,7 @@
     <xsl:param name="area" as="xs:string"/>
     <xsl:param name="param" as="xs:string"/>
     <xsl:param name="default" as="xs:string"/>
-    <xsl:variable name="a" select="$fb/f[what='pmp' and area=$area and *[name()=$param]][1]"/>
+    <xsl:variable name="a" select="$fb/f[what='pmp' and (area/v | area[not(v)])=$area and *[name()=$param]][1]"/>
     <xsl:choose>
       <xsl:when test="$a">
         <xsl:variable name="v" select="z:value($a/*[name()=$param][1])"/>
@@ -144,7 +144,7 @@
     </xsl:for-each>
   </xsl:template>
   <xsl:template match="/">
-    <xsl:variable name="facts" select="$fb/f[z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P256D')) and z:when(when) &lt;= xs:dateTime($today) and award]"/>
+    <xsl:variable name="facts" select="$fb/f[award][z:when(when) &gt; (xs:dateTime($today) - xs:dayTimeDuration('P256D')) and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="count" select="count($facts)" as="xs:integer"/>
     <xsl:variable name="avg" as="xs:double" select="if ($count = 0) then xs:double('0') else sum($facts/award) div $count"/>
     <xsl:text disable-output-escaping="yes">&lt;!DOCTYPE html&gt;</xsl:text>
@@ -167,8 +167,8 @@
           <xsl:text> average points per task, </xsl:text>
           <xsl:value-of select="format-number(sum($facts/award), '0')"/>
           <xsl:text> total points earned, </xsl:text>
-          <xsl:variable name="names" select="$facts[not(who)]/who_name[normalize-space(.) != '']"/>
-          <xsl:value-of select="z:counted(count(distinct-values($facts/who)) + count(distinct-values($names)), 'contributor')"/>
+          <xsl:variable name="names" select="for $login in $facts[not(who)]/who_name[normalize-space(.) != ''] return z:recipient-login($login)"/>
+          <xsl:value-of select="z:counted(count(distinct-values($facts/who)) + count(distinct-values($names, $login-collation)), 'contributor')"/>
           <xsl:text>.</xsl:text>
         </xsl:variable>
         <meta name="description" content="{$description}"/>
@@ -219,18 +219,16 @@
       <body>
         <div>
           <header>
-            <p>
-              <xsl:if test="$logo != ''">
-                <img alt="logo">
-                  <xsl:attribute name="src">
-                    <xsl:value-of select="$logo"/>
-                  </xsl:attribute>
-                </img>
-              </xsl:if>
-              <span>
-                <xsl:value-of select="$name"/>
-              </span>
-            </p>
+            <xsl:if test="$logo != ''">
+              <img alt="logo">
+                <xsl:attribute name="src">
+                  <xsl:value-of select="$logo"/>
+                </xsl:attribute>
+              </img>
+            </xsl:if>
+            <h1>
+              <xsl:value-of select="$name"/>
+            </h1>
             <xsl:if test="$ads">
               <p class="smaller gray">
                 <xsl:text>You can get a </xsl:text>

@@ -17,9 +17,9 @@ elif ! command -v tidy >/dev/null; then
     fi
     "${elevate[@]}" apt-get install -y tidy
 fi
-npm --no-color install --prefix . --no-save @eslint/js@10.0.1
-npm --no-color install -g eslint@10.16.0
+npm --no-color install --prefix . --no-save --ignore-scripts @eslint/js@10.0.1 vnu-jar@26.12.22
+npm --no-color install -g eslint@10.17.0
 npm --no-color install -g uglify-js@3.19.3
-npm --no-color install -g sass@1.108.2
+npm --no-color install -g sass@2.3.0
 npm --no-color install -g stylelint@18.2.0 stylelint-config-standard@41.1.0
-npm --no-color install -g html-minifier@5.5.2
+npm --no-color install -g html-minifier@5.8.3

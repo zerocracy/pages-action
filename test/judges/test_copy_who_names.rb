@@ -7,12 +7,41 @@ require 'factbase'
 require_relative '../test__helper'
 
 class TestCopyWhoNames < Minitest::Test
+  def test_uses_only_names_available_at_the_reporting_instant
+    fb = Factbase.new
+    %w[alice later].each_with_index do |login, index|
+      identity = fb.insert
+      identity.what = 'who-has-name'
+      identity.who = 42
+      identity.name = login
+      identity.when = Time.utc(2024, 6, 2, 10, 0, index)
+    end
+    future = fb.insert
+    future.what = 'who-has-name'
+    future.who = 99
+    future.name = 'future'
+    future.when = Time.utc(2024, 7, 1)
+    awards =
+      [42, 99].map do |user|
+        fact = fb.insert
+        fact.what = 'award'
+        fact.award = 5
+        fact.why = 'for contributing'
+        fact.when = Time.utc(2024, 6, 1)
+        fact.who = user
+        fact
+      end
+    load_it('copy-who-names', fb, 'today' => '2024-06-02T12:00:00+02:00')
+    assert_equal(['alice'], awards.first['who_name'], fb.to_json)
+    assert_nil(awards.last['who_name'], fb.to_json)
+  end
+
   def test_uses_the_first_nonblank_value_of_an_identity_name
     fb = Factbase.new
     identity = fb.insert
     identity.what = 'who-has-name'
     identity.who = 42
-    ['  ', 'alice', 'secondary'].each { |name| identity.name = name }
+    ['  ', "\u00a0", 'alice', 'secondary'].each { |name| identity.name = name }
     award = fb.insert
     award.what = 'award'
     award.when = Time.utc(2024, 6, 1)
@@ -21,6 +50,59 @@ class TestCopyWhoNames < Minitest::Test
     award.award = 10
     load_it('copy-who-names', fb)
     assert_equal(['alice'], award['who_name'], fb.to_json)
+  end
+
+  def test_copies_the_login_without_the_padding_of_an_imported_identity
+    fb = Factbase.new
+    identity = fb.insert
+    identity.what = 'who-has-name'
+    identity.who = 42
+    identity.name = "  alice-b \t"
+    payout = fb.insert
+    payout.what = 'reconciliation'
+    payout.who = 42
+    payout.when = Time.utc(2024, 6, 1)
+    load_it('copy-who-names', fb)
+    assert_equal(['alice-b'], payout['who_name'])
+    assert_equal("  alice-b \t", identity.name)
+  end
+
+  def test_preserves_imported_awards_and_copies_the_name_to_later_writable_recipients
+    fb = Factbase.new
+    identity = fb.insert
+    identity.what = 'who-has-name'
+    identity.who = 42
+    identity.name = 'alice'
+    awards =
+      ['2024-06-01T12:30:00Z', Time.utc(2024, 6, 2), Time.utc(2024, 6, 3)].map do |stamp|
+        award = fb.insert
+        award.award = 5
+        award.why = 'for contributing'
+        award.who = 42
+        award.when = stamp
+        award
+      end
+    awards[1].when = Time.utc(2024, 6, 2, 12)
+    undated = fb.insert
+    undated.award = 5
+    undated.who = 42
+    undated.why = 'for contributing'
+    imported = fb.insert
+    imported.what = 'reconciliation'
+    imported.who = 42
+    imported._time = '2024-06-03 13:00:00 UTC'
+    current = fb.insert
+    current.what = 'reconciliation'
+    current.who = 42
+    load_it('copy-who-names', fb)
+    assert_equal(['2024-06-01T12:30:00Z'], awards.first['when'])
+    assert_equal([Time.utc(2024, 6, 2), Time.utc(2024, 6, 2, 12)], awards[1]['when'])
+    assert_nil(awards[0]['who_name'])
+    assert_nil(awards[1]['who_name'])
+    assert_nil(undated['who_name'])
+    assert_nil(imported['who_name'])
+    assert_equal(['alice'], awards.last['who_name'])
+    assert_equal(['alice'], current['who_name'])
   end
 
   def test_copies_the_name_to_a_fact_of_the_same_person
@@ -51,6 +133,7 @@ class TestCopyWhoNames < Minitest::Test
     blank.what = 'who-has-name'
     blank.who = 42
     blank.name = '   '
+    blank.name = "\u2003"
     blank.when = Time.parse('2024-07-02T00:00:00Z')
     empty = fb.insert
     empty.what = 'who-has-name'

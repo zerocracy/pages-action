@@ -11,7 +11,7 @@
   <xsl:param name="adless" as="xs:string" select="'false'"/>
   <xsl:template match="/fb">
     <xsl:variable name="since" select="xs:dateTime($today) - xs:dayTimeDuration('P256D')" as="xs:dateTime"/>
-    <xsl:variable name="facts" select=".//f[z:when(when) &gt; $since and z:when(when) &lt;= xs:dateTime($today) and award]"/>
+    <xsl:variable name="facts" select=".//f[award][z:when(when) &gt; $since and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="sum" select="sum($facts/award)" as="xs:double"/>
     <xsl:variable name="count" select="count($facts)" as="xs:integer"/>
     <xsl:variable name="avg">
@@ -51,7 +51,7 @@
       </xsl:choose>
     </xsl:variable>
     <xsl:variable name="width" select="$leftWidth + $rightWidth"/>
-    <svg width="{$width}" height="{$badgeHeight}">
+    <svg width="{$width}" height="{$badgeHeight}" viewBox="0 0 {$width} {$badgeHeight}">
       <linearGradient id="b" x2="0" y2="100%">
         <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
         <stop offset="1" stop-opacity=".1"/>

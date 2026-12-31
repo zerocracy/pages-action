@@ -12,6 +12,7 @@
  */
 function qo_line_controls(controls, data) {
   const selector = controls.querySelector('select');
+  const listeners = new globalThis.AbortController();
   const visible = controls.querySelector('input');
   for (const dataset of data.datasets) {
     const option = document.createElement('option');
@@ -38,18 +39,25 @@ function qo_line_controls(controls, data) {
   return {
     id: 'lineControls',
     afterInit(chart) {
+      const first = data.datasets.findIndex((_dataset, index) => chart.isDatasetVisible(index));
+      if (first >= 0) { selector.selectedIndex = first; }
       points();
       selector.addEventListener('change', () => {
         sync(chart);
         points();
-      });
+      }, { signal: listeners.signal });
       visible.addEventListener('change', () => {
         chart.setDatasetVisibility(selector.selectedIndex, visible.checked);
         chart.update();
-      });
+      }, { signal: listeners.signal });
       controls.hidden = false;
     },
-    afterUpdate: sync
+    afterUpdate: sync,
+    afterDestroy() {
+      listeners.abort();
+      selector.replaceChildren();
+      controls.hidden = true;
+    }
   };
 }
 
@@ -62,11 +70,31 @@ function qo_render(canvas, data) {
   const ctx = document.getElementById(canvas);
   ctx.parentNode.style.height = '10em';
   const controls = document.getElementById(`${canvas}-lines`);
+  const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const plugins = controls && data.datasets.length ? [qo_line_controls(controls, data)] : [];
+  if (motion) {
+    let onChange;
+    plugins.push({
+      id: 'motionPreference',
+      afterInit(chart) {
+        onChange = ({ matches }) => {
+          chart.stop();
+          chart.options.animation = matches ? false : Chart.defaults.animation;
+          chart.update('none');
+        };
+        motion.addEventListener('change', onChange);
+      },
+      afterDestroy() {
+        motion.removeEventListener('change', onChange);
+      }
+    });
+  }
   new Chart(ctx, {
     type: 'line',
-    plugins: controls && data.datasets.length ? [qo_line_controls(controls, data)] : [],
+    plugins,
     data: data,
     options: {
+      animation: motion?.matches ? false : undefined,
       responsive: true,
       maintainAspectRatio: false,
       plugins: {

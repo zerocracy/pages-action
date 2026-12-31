@@ -68,10 +68,20 @@ function formatRelativeTime(diffInMs, startDate) {
 }
 
 /**
+ * Match the report's UTC default for timestamps without a zone.
+ * @param {string} value - The datetime attribute of a report timestamp
+ * @returns {number} Milliseconds since the Unix epoch
+ */
+function parseReportTime(value) {
+  const unzoned = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/;
+  return Date.parse(unzoned.test(value) ? value + 'Z' : value);
+}
+
+/**
  * Displays a warning message if the page is outdated
  */
 function displayOutdatedWarning() {
-  const time = Date.parse($("#generated-time").attr("datetime"));
+  const time = parseReportTime($("#generated-time").attr("datetime"));
   if (isNaN(time)) {
     console.error("Could not parse the generated time");
     return;
@@ -96,7 +106,9 @@ function displayOutdatedWarning() {
 function updateTimeDisplay() {
   $("time.relative-time[datetime]").each(function (index, element) {
     const $element = $(element);
-    const publishedDate = Date.parse($element.attr('datetime'));
+    const stamp = $element.attr('datetime');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(stamp)) { return; }
+    const publishedDate = parseReportTime(stamp);
     if (isNaN(publishedDate)) {
       console.error("Could not parse date and time");
       return;
