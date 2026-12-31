@@ -22,6 +22,8 @@ class TestOutdated < Minitest::Test
       'const elements = [',
       "  { datetime: '2026-10-02T12:00:00Z', text: 'first timestamp' },",
       "  { datetime: '2026-10-04T11:00:00Z', text: 'second timestamp' },",
+      "  { datetime: '2026-10-04', text: '2026-10-04' },",
+      "  { datetime: '2026-10-04T00:00:00Z', text: 'midnight update' },",
       "  { datetime: '2026-10-04T11:00:00.000', text: 'cached update' },",
       "  { datetime: '2026-10-04T12:00:00+01:00', text: 'explicit local offset' }",
       '];',
@@ -46,7 +48,10 @@ class TestOutdated < Minitest::Test
     %w[UTC America/Los_Angeles Asia/Tokyo].each do |zone|
       out, status = Open3.capture2({ 'TZ' => zone }, 'node', '-e', script)
       assert_predicate(status, :success?, out)
-      assert_equal([['2 days ago', 'one hour ago', 'one hour ago', 'one hour ago'], 4], JSON.parse(out), zone)
+      assert_equal(
+        [['2 days ago', 'one hour ago', '2026-10-04', '12 hours ago', 'one hour ago', 'one hour ago'], 5],
+        JSON.parse(out), zone
+      )
     end
   end
 
@@ -110,6 +115,34 @@ class TestOutdated < Minitest::Test
       '59 minutes ago', relative('2026-10-04T12:00:00Z', '2026-10-04T12:59:59Z'),
       'a moment just under an hour must still read in minutes'
     )
+  end
+
+  def test_warns_once_when_an_open_page_becomes_outdated
+    clock = <<~JS
+      const date = '2026-10-04T12:00:00Z';
+      let now = Date.parse('2026-10-05T11:59:30Z');
+      Date.now = () => now;
+      const warnings = [];
+      let tick;
+      global.setInterval = (fn, ms) => { tick = () => { now += ms; fn(); }; };
+      global.$ = (s) => {
+        if (typeof s === 'function') { return s(); }
+        if (s === 'footer') { return { prepend: (msg) => warnings.push(msg) }; }
+        if (s === '#page-outdated-warning') { return { length: warnings.length, text: () => {} }; }
+        return { attr: () => date, each: () => {} };
+      };
+    JS
+    script = [
+      clock,
+      File.read(File.join(__dir__, '../../js/outdated.js')),
+      'const counts = [warnings.length];',
+      'tick(); counts.push(warnings.length);',
+      'tick(); counts.push(warnings.length);',
+      'process.stdout.write(JSON.stringify(counts));'
+    ].join("\n")
+    out, status = Open3.capture2({ 'TZ' => 'UTC' }, 'node', '-e', script)
+    assert_predicate(status, :success?, out)
+    assert_equal([0, 1, 1], JSON.parse(out))
   end
 
   def test_tells_the_age_of_an_outdated_page_in_relative_time

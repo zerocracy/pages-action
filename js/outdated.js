@@ -114,7 +114,9 @@ function displayOutdatedWarning() {
 function updateTimeDisplay() {
   $("time.relative-time[datetime]").each(function (index, element) {
     const $element = $(element);
-    const publishedDate = parseReportTime($element.attr('datetime'));
+    const stamp = $element.attr('datetime');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(stamp)) { return; }
+    const publishedDate = parseReportTime(stamp);
     if (isNaN(publishedDate)) {
       console.error("Could not parse date and time");
       return;
