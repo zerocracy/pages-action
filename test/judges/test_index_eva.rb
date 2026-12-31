@@ -74,6 +74,38 @@ class TestIndexEva < Minitest::Test
     assert_equal([2.0], observations.last['n_spi'])
   end
 
+  def test_computes_cost_performance_before_planned_value_arrives
+    fb = Factbase.new
+    cost = fb.insert
+    cost.what = 'earned-value'
+    cost.when = Time.utc(2024, 7, 1)
+    cost.ev = 30
+    cost.ac = 40
+    load_it('index-eva', fb)
+    assert_equal([0.75], cost['n_cpi'], fb.to_json)
+    assert_nil(cost['n_spi'], fb.to_json)
+    cost.pv = 20
+    load_it('index-eva', fb)
+    assert_equal([0.75], cost['n_cpi'], fb.to_json)
+    assert_equal([1.5], cost['n_spi'], fb.to_json)
+  end
+
+  def test_computes_schedule_performance_before_actual_cost_arrives
+    fb = Factbase.new
+    plan = fb.insert
+    plan.what = 'earned-value'
+    plan.when = Time.utc(2024, 8, 1)
+    plan.ev = 45
+    plan.pv = 90
+    load_it('index-eva', fb)
+    assert_nil(plan['n_cpi'], fb.to_json)
+    assert_equal([0.5], plan['n_spi'], fb.to_json)
+    plan.ac = 20
+    load_it('index-eva', fb)
+    assert_equal([2.25], plan['n_cpi'], fb.to_json)
+    assert_equal([0.5], plan['n_spi'], fb.to_json)
+  end
+
   def test_uses_the_first_denominator_even_when_another_value_is_zero
     fb = Factbase.new
     [false, true].each do |zero_first|
