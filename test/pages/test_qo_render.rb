@@ -115,11 +115,44 @@ class TestQoRender < Minitest::Test
     assert_equal([['Composite', 'Build MTTR'], false, true, false, [true, true], false], JSON.parse(out))
   end
 
+  def test_reuses_line_controls_without_updating_the_destroyed_chart
+    source = File.read(File.join(__dir__, '../../js/qo-section.js'))
+    script = <<~JS
+      const labels = [], changed = [];
+      const select = Object.assign(new EventTarget(), {
+        selectedIndex: 0,
+        add(option) { labels.push(option.textContent); },
+        replaceChildren() { labels.length = 0; }
+      });
+      const input = new EventTarget();
+      const controls = { querySelector: query => ({ select, input })[query] };
+      global.document = { createElement: () => ({}) };
+      #{source}
+      function mount(label) {
+        const plugin = qo_line_controls(controls, { datasets: [{ label }] });
+        plugin.afterInit({
+          isDatasetVisible: () => true,
+          setDatasetVisibility: () => changed.push(label),
+          update() {}
+        });
+        return plugin;
+      }
+      mount('Issues').afterDestroy?.();
+      const hidden = controls.hidden;
+      mount('Commits');
+      input.dispatchEvent(new Event('change'));
+      process.stdout.write(JSON.stringify([hidden, controls.hidden, labels, changed]));
+    JS
+    out, status = Open3.capture2('node', '-e', script)
+    assert_predicate(status, :success?, out)
+    assert_equal([true, false, ['Commits'], ['Commits']], JSON.parse(out))
+  end
+
   def test_updates_motion_preferences_until_the_chart_is_destroyed
     source = File.read(File.join(__dir__, '../../js/qo-section.js'))
     script = <<~JS
       const canvas = { parentNode: { style: {} } };
-      const select = { selectedIndex: 0, add() {}, addEventListener() {} };
+      const select = { selectedIndex: 0, add() {}, addEventListener() {}, replaceChildren() {} };
       const checkbox = { addEventListener(_event, fn) { this.change = fn; } };
       const controls = { querySelector: query => ({ select, input: checkbox })[query] };
       const listeners = new Set();

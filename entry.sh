@@ -120,6 +120,11 @@ if [ -n "${INPUT_URL}" ] && ! [[ "${INPUT_URL}" =~ ^[hH][tT][tT][pP][sS]?://([^/
 fi
 echo "The workspace directory is: $(pwd)"
 
+# Both discovery and publication need pathname expansion, and either
+# discovery pattern may have no matches in a valid workspace.
+set +f
+shopt -u failglob
+
 if [ -z "${INPUT_FACTBASE}" ]; then
     echo "No factbase parameter provided, looking for *.fb files in current directory..."
     fb_files=()
@@ -272,7 +277,15 @@ fi
 # The "judges" splits these lists on commas and keeps the spaces around each
 # name, so "when, what" would mean the columns "when" and " what".
 trimmed() {
-    sed -E 's/[[:space:]]*,[[:space:]]*/,/g; s/^[[:space:]]+//; s/[[:space:]]+$//' <<< "${1//$'\n'/ }"
+    awk -F, '{
+        for (i = 1; i <= NF; i++) {
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", $i)
+            if ($i != "" && !seen[$i]++) {
+                printf "%s%s", separator, $i
+                separator = ","
+            }
+        }
+    }' <<< "${1//$'\n'/ }"
 }
 INPUT_COLUMNS=$(trimmed "${INPUT_COLUMNS}")
 INPUT_HIGHLIGHTED=$(trimmed "${INPUT_HIGHLIGHTED}")
@@ -305,6 +318,11 @@ while IFS= read -r o; do
         x="${v#*=}"
         x="${x#"${x%%[![:space:]]*}"}"
         v="${k}=${x}"
+    fi
+    # Judges folds option names to uppercase after collecting duplicate keys.
+    # Pass just one cutoff, shared by the judges and both stylesheets.
+    if [[ "${v,,}" == "today="* ]]; then
+        continue
     fi
     if [[ "${v,,}" == "github_token="* ]]; then
         if [ "${v,,}" = "github_token=" ]; then
@@ -357,6 +375,11 @@ else
 fi
 options+=("--option=today=${INPUT_TODAY}")
 
+enriched=${INPUT_FACTBASE}
+if [ ! -w "${enriched}" ]; then
+    enriched="${staging}/.enriched.fb"
+    cat < "${INPUT_FACTBASE}" > "${enriched}"
+fi
 run_judges "${gopts[@]}" update \
     --shuffle= \
     --no-log \
@@ -365,7 +388,7 @@ run_judges "${gopts[@]}" update \
     --timeout "${timeout}" \
     --max-cycles 1 \
     "${options[@]}" \
-    "${SELF}/judges/" "${INPUT_FACTBASE}"
+    "${SELF}/judges/" "${enriched}"
 # @todo #799:30min Hide the properties named in "hidden" from the dumps too.
 #  The "hidden" option only reaches the HTML stylesheet of "judges print", so a
 #  property named there still stands in the XML, the JSON and the YAML, and the
@@ -377,7 +400,7 @@ run_judges "${gopts[@]}" print \
     --columns "${INPUT_COLUMNS}" \
     --highlighted "${INPUT_HIGHLIGHTED}" \
     --hidden "${INPUT_HIDDEN}" \
-    "${INPUT_FACTBASE}" \
+    "${enriched}" \
     "${staging}/${name}.rich.xml"
 
 logo=${INPUT_LOGO}
@@ -503,10 +526,14 @@ echo "SVG badge generated at: ${svg}"
 
 rm "${staging}/${name}.rich.xml"
 
+summary="${staging}/.summary"
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    BUNDLE_GEMFILE="${SELF}/Gemfile" bundle exec ruby "${SELF}/makes/write-summary.rb" "${html}" "${summary}"
+fi
+
 echo "Publishing generated files to: ${INPUT_OUTPUT}"
 ruby "${SELF}/makes/publish.rb" "${staging}" "${INPUT_OUTPUT}" "${name}"
 
-if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-    BUNDLE_GEMFILE="${SELF}/Gemfile" bundle exec ruby "${SELF}/makes/write-summary.rb" \
-        "${INPUT_OUTPUT}/${name}-vitals.html" "${GITHUB_STEP_SUMMARY}"
+if [ -f "${summary}" ]; then
+    cat "${summary}" >> "${GITHUB_STEP_SUMMARY}"
 fi

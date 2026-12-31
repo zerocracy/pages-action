@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'factbase/to_xml'
 require 'nokogiri'
 require_relative '../test__helper'
 
@@ -54,6 +55,31 @@ class TestDot < Minitest::Test
     assert_equal('6', cells(xml, 'total_repos').last)
     assert_equal('0', cells(xml, 'open_issues').last)
     assert_empty(cells(xml, 'total_stars'))
+  end
+
+  def test_keeps_measured_terrain_values_when_later_floats_are_not_finite
+    fb = Factbase.new
+    earlier = fb.insert
+    earlier.what = 'dimensions-of-terrain'
+    earlier.when = Time.utc(2024, 9, 23)
+    earlier.average_stars = 2.5
+    earlier.average_forks = 0.0
+    later = fb.insert
+    later.what = 'dimensions-of-terrain'
+    later.when = Time.utc(2024, 9, 24)
+    later.average_stars = Float::NAN
+    later.average_stars = 30.0
+    later.average_forks = Float::INFINITY
+    later.average_size = -Float::INFINITY
+    later.total_files = 12
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='dot'/></r>", Factbase::ToXML.new(fb).xml,
+      'today' => '2024-09-26T04:04:04Z'
+    )
+    assert_equal('2.5', cells(xml, 'average_stars').last)
+    assert_equal('0.0', cells(xml, 'average_forks').last)
+    assert_empty(cells(xml, 'average_size'))
+    assert_equal('12', cells(xml, 'total_files').last)
   end
 
   def test_puts_older_measure_into_its_own_week
