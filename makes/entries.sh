@@ -9,7 +9,7 @@ base=$(realpath "$(dirname "$0")/..")
 mkdir -p "${base}/target/entries-logs"
 
 run_entry() {
-    local script="$1" sh log
+    local script="$1" sh logfile
     sh=${script#"${base}/entries/"}
     rm -rf "${base}/target/${sh}"
     mkdir -p "${base}/target/${sh}" "$(dirname "${base}/target/entries-logs/${sh}.txt")"
