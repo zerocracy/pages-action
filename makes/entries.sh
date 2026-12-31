@@ -6,6 +6,9 @@ set -e -o pipefail
 
 base=$(realpath "$(dirname "$0")/..")
 
+# Each fixture supplies its own action inputs, including deliberate omissions.
+unset "${!INPUT_@}"
+
 mkdir -p "${base}/target/entries-logs"
 
 run_entry() {
@@ -14,7 +17,7 @@ run_entry() {
     rm -rf "${base}/target/${sh}"
     mkdir -p "${base}/target/${sh}" "$(dirname "${base}/target/entries-logs/${sh}.txt")"
     logfile="${base}/target/entries-logs/${sh}.txt"
-    if (cd "${base}/target/${sh}" && exec "${script}" "${base}") </dev/null > "${logfile}" 2>&1; then
+    if (cd "${base}/target/${sh}" && exec env -u INPUT_GITHUB-TOKEN "${script}" "${base}") </dev/null > "${logfile}" 2>&1; then
         echo "👍🏻 ${sh} passed"
     else
         if [ ! -s "${logfile}" ]; then
