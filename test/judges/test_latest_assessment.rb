@@ -125,6 +125,43 @@ class TestLatestAssessment < Minitest::Test
     assert_equal(1, summaries.first.total)
   end
 
+  def test_refreshes_after_a_date_correction_with_identical_text_and_count
+    fb = Factbase.new
+    earlier = fb.insert
+    earlier.what = 'assessment'
+    earlier.when = Time.utc(2025, 3, 1)
+    earlier.text = 'In progress'
+    latest = fb.insert
+    latest._id = 22
+    latest.what = 'assessment'
+    latest.when = Time.utc(2025, 3, 8)
+    latest.text = 'Ready'
+    opts = { 'today' => '2025-03-10T00:00:00Z' }
+    load_it('latest-assessment', fb, opts.merge('job_id' => '61'))
+    summaries = fb.query('(eq what "latest-assessment")')
+    assert_equal([Time.utc(2025, 3, 8)], summaries.each.map(&:when))
+    correction = Time.utc(2025, 3, 5)
+    assert_equal(1, fb.query('(eq _id 22)').delete!)
+    amended = fb.insert
+    amended._id = 22
+    amended.what = 'assessment'
+    amended.text = 'Ready'
+    amended.when = correction
+    load_it('latest-assessment', fb, opts.merge('job_id' => '62'))
+    assert_equal([correction], summaries.each.map(&:when))
+    current = summaries.each.first
+    assert_equal(['Ready'], current['text'])
+    assert_equal([2], current['total'])
+    assert_equal(62, current._job)
+    assert_equal([correction], fb.query('(eq _id 22)').each.map(&:when))
+    load_it('latest-assessment', fb, opts.merge('job_id' => '63'))
+    refreshed = summaries.each.to_a
+    assert_equal(1, refreshed.size)
+    assert_equal([correction], refreshed.first['when'])
+    assert_equal(current._id, refreshed.first._id)
+    assert_equal(62, refreshed.first._job)
+  end
+
   def test_repairs_a_summary_with_an_extra_stale_text_value
     fb = Factbase.new
     source = fb.insert
