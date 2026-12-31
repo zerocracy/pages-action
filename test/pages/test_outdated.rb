@@ -75,34 +75,52 @@ class TestOutdated < Minitest::Test
     assert_equal('one month ago', relative('2026-01-15T23:00:00Z', '2026-02-15T23:00:00Z'))
   end
 
-  def test_waits_for_the_march_anniversary_after_a_leap_day
-    published = '2023-03-01T12:00:00Z'
-    leap = '2024-02-29T12:00:00Z'
-    anniversary = '2024-03-01T12:00:00Z'
-    assert_equal('11 months ago', relative(published, leap))
-    assert_equal('one year ago', relative(published, anniversary))
-    assert_equal('in 11 months', relative(leap, published))
-    assert_equal('in one year', relative(anniversary, published))
+  def test_past_before_march_first_anniversary
+    assert_equal('11 months ago', relative('2023-03-01T12:00:00Z', '2024-02-29T12:00:00Z'))
   end
 
-  def test_leap_day_anniversary_respects_the_time_of_day
-    leap = '2024-02-29T23:59:59Z'
-    before = '2025-02-28T23:59:58Z'
-    anniversary = '2025-02-28T23:59:59Z'
-    assert_equal('11 months ago', relative(leap, before))
-    assert_equal('one year ago', relative(leap, anniversary))
-    assert_equal('in 11 months', relative(before, leap))
-    assert_equal('in one year', relative(anniversary, leap))
+  def test_future_before_march_first_anniversary
+    assert_equal('in 11 months', relative('2024-02-29T12:00:00Z', '2023-03-01T12:00:00Z'))
   end
 
-  def test_returns_to_the_original_day_on_the_next_leap_year
-    leap = '2024-02-29T06:30:00Z'
-    before = '2028-02-28T06:30:00Z'
-    anniversary = '2028-02-29T06:30:00Z'
-    assert_equal('3 years ago', relative(leap, before))
-    assert_equal('4 years ago', relative(leap, anniversary))
-    assert_equal('in 3 years', relative(before, leap))
-    assert_equal('in 4 years', relative(anniversary, leap))
+  def test_past_at_march_first_anniversary
+    assert_equal('one year ago', relative('2023-03-01T12:00:00Z', '2024-03-01T12:00:00Z'))
+  end
+
+  def test_future_at_march_first_anniversary
+    assert_equal('in one year', relative('2024-03-01T12:00:00Z', '2023-03-01T12:00:00Z'))
+  end
+
+  def test_past_before_february_28_anniversary
+    assert_equal('11 months ago', relative('2024-02-29T23:59:59Z', '2025-02-28T23:59:58Z'))
+  end
+
+  def test_future_before_february_28_anniversary
+    assert_equal('in 11 months', relative('2025-02-28T23:59:58Z', '2024-02-29T23:59:59Z'))
+  end
+
+  def test_past_at_february_28_anniversary
+    assert_equal('one year ago', relative('2024-02-29T23:59:59Z', '2025-02-28T23:59:59Z'))
+  end
+
+  def test_future_at_february_28_anniversary
+    assert_equal('in one year', relative('2025-02-28T23:59:59Z', '2024-02-29T23:59:59Z'))
+  end
+
+  def test_past_before_next_leap_day_anniversary
+    assert_equal('3 years ago', relative('2024-02-29T06:30:00Z', '2028-02-28T06:30:00Z'))
+  end
+
+  def test_future_before_next_leap_day_anniversary
+    assert_equal('in 3 years', relative('2028-02-28T06:30:00Z', '2024-02-29T06:30:00Z'))
+  end
+
+  def test_past_at_next_leap_day_anniversary
+    assert_equal('4 years ago', relative('2024-02-29T06:30:00Z', '2028-02-29T06:30:00Z'))
+  end
+
+  def test_future_at_next_leap_day_anniversary
+    assert_equal('in 4 years', relative('2028-02-29T06:30:00Z', '2024-02-29T06:30:00Z'))
   end
 
   def test_shows_a_future_moment_as_a_future_interval
