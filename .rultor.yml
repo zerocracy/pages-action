@@ -7,7 +7,13 @@ docker:
 assets:
   docker-password: yegor256/home#assets/docker-password
 install: |
-  sudo /usr/bin/install-node.sh
+  set -e
+  ( setup=$(mktemp)
+    trap 'rm -f "$setup"' EXIT
+    curl -fsSL -o "$setup" https://deb.nodesource.com/setup_26.x
+    sudo bash "$setup"
+    sudo apt-get install --yes --no-install-recommends nodejs
+    sudo node --version | grep -E '^v26\.' )
   sudo make install clean "--directory=$(pwd)"
 merge:
   script: |-
