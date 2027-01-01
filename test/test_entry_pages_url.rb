@@ -12,13 +12,16 @@ class TestEntryPagesUrl < Minitest::Test
     refute_nil(script)
     path = 'https://git.example.org/pages/acme/report'
     [
-      ['https://github.com', '', 'https://acme.github.io/report'],
-      ['https://git.example.org', '', ''],
-      ['https://git.example.org', "#{path}/", path]
-    ].each do |server, input, expected|
+      ['https://github.com', 'acme', 'acme/report', '', 'https://acme.github.io/report'],
+      ['https://github.com', nil, 'acme/report', '', ''],
+      ['https://github.com', 'acme', nil, '', ''],
+      ['https://github.com', nil, 'acme/report', path, path],
+      ['https://git.example.org', 'acme', 'acme/report', '', ''],
+      ['https://git.example.org', 'acme', 'acme/report', "#{path}/", path]
+    ].each do |server, owner, repo, input, expected|
       env = {
-        'GITHUB_SERVER_URL' => server, 'GITHUB_REPOSITORY' => 'acme/report',
-        'GITHUB_REPOSITORY_OWNER' => 'acme', 'INPUT_URL' => input
+        'GITHUB_SERVER_URL' => server, 'GITHUB_REPOSITORY' => repo,
+        'GITHUB_REPOSITORY_OWNER' => owner, 'INPUT_URL' => input
       }
       stdout, stderr, status = Open3.capture3(env, 'bash', '-e', '-c', "#{script}\nprintf 'result=%s' \"$url\"")
       assert_predicate(status, :success?, stderr)
