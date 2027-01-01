@@ -118,7 +118,7 @@ class TestQoRender < Minitest::Test
   def test_reuses_line_controls_without_updating_the_destroyed_chart
     source = File.read(File.join(__dir__, '../../js/qo-section.js'))
     script = <<~JS
-      const labels = [], changed = [];
+      const labels = [], changed = [], queried = [];
       const select = Object.assign(new EventTarget(), {
         selectedIndex: 0,
         add(option) { labels.push(option.textContent); },
@@ -131,7 +131,7 @@ class TestQoRender < Minitest::Test
       function mount(label) {
         const plugin = qo_line_controls(controls, { datasets: [{ label }] });
         plugin.afterInit({
-          isDatasetVisible: () => true,
+          isDatasetVisible: () => { queried.push(label); return true; },
           setDatasetVisibility: () => changed.push(label),
           update() {}
         });
@@ -141,11 +141,15 @@ class TestQoRender < Minitest::Test
       const hidden = controls.hidden;
       mount('Commits');
       input.dispatchEvent(new Event('change'));
-      process.stdout.write(JSON.stringify([hidden, controls.hidden, labels, changed]));
+      queried.length = 0;
+      select.dispatchEvent(new Event('change'));
+      process.stdout.write(JSON.stringify([hidden, controls.hidden, labels, changed, [...new Set(queried)]]));
     JS
     out, status = Open3.capture2('node', '-e', script)
     assert_predicate(status, :success?, out)
-    assert_equal([true, false, ['Commits'], ['Commits']], JSON.parse(out))
+    hidden, reused, labels, changed, queried = JSON.parse(out)
+    assert_equal([true, false, ['Commits'], ['Commits']], [hidden, reused, labels, changed])
+    assert_equal(['Commits'], queried, 'the selector should only query the current chart')
   end
 
   def test_updates_motion_preferences_until_the_chart_is_destroyed
