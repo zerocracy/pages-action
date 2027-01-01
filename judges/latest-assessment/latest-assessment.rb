@@ -9,7 +9,9 @@ require 'time'
 Fbe.fb.txn do |fb|
   today = $options.today.nil? ? Time.now : Time.parse($options.today)
   assessments =
-    fb.query('(and (eq what "assessment") (exists text) (exists when))').each.filter_map do |a|
+    fb.query(
+      '(and (eq what "assessment") (exists text) (exists when) (absent stale) (absent tombstone))'
+    ).each.filter_map do |a|
       stamp = a['when'].min
       next if stamp > today
       text = a['text'].find { |value| value.to_s.match?(/[^[:space:]\x00]/) }
