@@ -69,6 +69,36 @@ class TestNormalizeMetrics < Minitest::Test
     assert_equal([12], updated['some_issue_lifetime'])
   end
 
+  def test_normalizes_composites_against_their_own_series
+    fb = Factbase.new
+    service = 'quality-of-service'
+    volume = 'quantity-of-deliverables'
+    [
+      [1, service, 100],
+      [2, volume, 4],
+      [3, service, 50],
+      [4, volume, 6]
+    ].each do |day, kind, amount|
+      fact = fb.insert
+      fact._id = day
+      fact.when = Time.utc(2025, 2, day)
+      fact.what = kind
+      fact.composite = amount
+    end
+    read = ->(kind) { fb.query("(eq what '#{kind}')").each.sort_by(&:when).map(&:n_composite) }
+    load_it('normalize-metrics', fb)
+    assert_equal([0.0, -0.5], read.call(service))
+    assert_equal([0.0, 0.5], read.call(volume))
+    prior = fb.insert
+    prior._id = 5
+    prior.when = Time.utc(2025, 1, 31)
+    prior.what = volume
+    prior.composite = 2
+    load_it('normalize-metrics', fb)
+    assert_equal([0.0, 1.0, 2.0], read.call(volume))
+    assert_equal([0.0, -0.5], read.call(service))
+  end
+
   def test_removes_normalized_samples_when_averages_arrive
     values = [10, 20]
     %w[quantity-of-deliverables quality-of-service].each do |what|
