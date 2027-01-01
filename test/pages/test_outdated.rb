@@ -123,26 +123,42 @@ class TestOutdated < Minitest::Test
       let now = Date.parse('2026-10-05T11:59:30Z');
       Date.now = () => now;
       const warnings = [];
+      const edits = [];
+      let label;
       let tick;
       global.setInterval = (fn, ms) => { tick = () => { now += ms; fn(); }; };
       global.$ = (s) => {
         if (typeof s === 'function') { return s(); }
-        if (s === 'footer') { return { prepend: (msg) => warnings.push(msg) }; }
-        if (s === '#page-outdated-warning') { return { length: warnings.length, text: () => {} }; }
+        if (s === 'footer') {
+          return { prepend: (msg) => { warnings.push(msg); label = msg.replace(/<[^>]+>/g, ''); } };
+        }
+        if (s === '#page-outdated-warning') {
+          return { length: warnings.length, text: (value) => {
+            if (value === undefined) { return label; }
+            label = value;
+            edits.push(value);
+          } };
+        }
         return { attr: () => date, each: () => {} };
       };
     JS
     script = [
       clock,
       File.read(File.join(__dir__, '../../js/outdated.js')),
-      'const counts = [warnings.length];',
-      'tick(); counts.push(warnings.length);',
-      'tick(); counts.push(warnings.length);',
-      'process.stdout.write(JSON.stringify(counts));'
+      'const snapshot = () => [warnings.length, edits.length];',
+      'const counts = [snapshot()];',
+      'tick(); counts.push(snapshot());',
+      'tick(); counts.push(snapshot());',
+      "now = Date.parse('2026-10-06T11:59:30Z');",
+      'tick(); counts.push(snapshot());',
+      'tick(); counts.push(snapshot());',
+      'process.stdout.write(JSON.stringify([counts, edits]));'
     ].join("\n")
     out, status = Open3.capture2({ 'TZ' => 'UTC' }, 'node', '-e', script)
     assert_predicate(status, :success?, out)
-    assert_equal([0, 1, 1], JSON.parse(out))
+    counts, edits = JSON.parse(out)
+    assert_equal([[0, 0], [1, 0], [1, 0], [1, 1], [1, 1]], counts)
+    assert_equal(['This page was generated 2 days ago. The information is most probably outdated.'], edits)
   end
 
   def test_tells_the_age_of_an_outdated_page_in_relative_time
