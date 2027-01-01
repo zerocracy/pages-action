@@ -25,6 +25,25 @@ class TestPublish < Minitest::Test
     end
   end
 
+  def test_publishes_only_the_six_report_files_when_judges_also_writes_cache_keys
+    Dir.mktmpdir do |output|
+      existing = File.join(output, 'foo.xml.judges-options')
+      File.write(existing, 'previous')
+      message, status =
+        publish(output, 'foo', 'updated') do |staging|
+          %w[foo.xml.judges-options foo.rich.xml.judges-options].each do |key|
+            File.write(File.join(staging, key), 'cache')
+          end
+        end
+      assert_predicate(status, :success?, message)
+      assert_equal('previous', File.read(existing))
+      refute_path_exists(File.join(output, 'foo.rich.xml.judges-options'))
+      %w[.html -vitals.html -badge.svg .xml .json .yaml].each do |suffix|
+        assert_equal('updated', File.read(File.join(output, "foo#{suffix}")))
+      end
+    end
+  end
+
   def test_checks_ownership_in_a_sticky_output_directory_before_publishing
     skip('Sticky directories require POSIX file permissions') if File::ALT_SEPARATOR
     Dir.mktmpdir do |output|
@@ -92,6 +111,7 @@ class TestPublish < Minitest::Test
       %w[.html -vitals.html -badge.svg .xml .json .yaml].each do |suffix|
         File.write(File.join(staging, "#{name}#{suffix}"), content)
       end
+      yield(staging) if block_given?
       Open3.capture2e(RbConfig.ruby, *options, File.expand_path('../makes/publish.rb', __dir__), staging, output, name)
     end
   end
