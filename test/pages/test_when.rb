@@ -47,6 +47,19 @@ class TestWhen < Minitest::Test
     assert_equal(['2024-06-02T22:00:00Z'] * 4, xml.xpath('/r/d').map(&:text))
   end
 
+  def test_orders_imported_times_within_one_second
+    xml = xslt(
+      '<r><xsl:for-each select="/fb/f"><t><xsl:value-of select="z:when(when)"/></t></xsl:for-each></r>',
+      <<~XML
+        <fb>
+          <f><when><v>2024-12-31T23:59:59.91Z</v><v>2025-01-01T00:59:59.09+0100</v></when></f>
+          <f><when><v>2024-12-31T23:59:59.09Z</v><v>2025-01-01T00:59:59.91+0100</v></when></f>
+        </fb>
+      XML
+    )
+    assert_equal(%w[2025-01-01T00:59:59.09+01:00 2024-12-31T23:59:59.09Z], xml.xpath('/r/t').map(&:text))
+  end
+
   def test_dates_the_assessment_without_a_timezone
     xml = xslt(
       "<xsl:apply-templates select='/' mode='assessment'/>",
