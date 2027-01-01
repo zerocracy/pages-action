@@ -128,6 +128,7 @@ shopt -u failglob
 if [ -z "${INPUT_FACTBASE}" ]; then
     echo "No factbase parameter provided, looking for *.fb files in current directory..."
     fb_files=()
+    shopt -u nocaseglob
     candidates=(*.fb)
     if ! shopt -q dotglob; then
         candidates+=(.fb .*.fb)
