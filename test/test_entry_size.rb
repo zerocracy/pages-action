@@ -137,7 +137,8 @@ class TestEntrySize < Minitest::Test
         echo '  * fbe (0.0.50)'
       SH
       summary = File.join(dir, 'summary.md')
-      File.write(summary, "Earlier steps\n")
+      previous = "~~~text\nEarlier steps\n~~~"
+      File.write(summary, previous)
       env = {
         'ACTUAL_RUBY' => RbConfig.ruby, 'ACTUAL_GEMFILE' => File.join(source, 'Gemfile'),
         'GITHUB_STEP_SUMMARY' => summary
@@ -146,7 +147,7 @@ class TestEntrySize < Minitest::Test
       assert_predicate(status, :success?, "#{out}\n#{err}")
       assert_includes(File.read(File.join(dir, 'output/input facts-vitals.html')), 'Later report')
       text = File.read(summary)
-      assert_includes(text, "Earlier steps\n")
+      assert_includes(text, "#{previous}\n\n<p>")
       assert_includes(text, '0 total points earned')
       refute_includes(text, 'Later report')
       refute_path_exists(File.join(dir, 'output/.summary'))
