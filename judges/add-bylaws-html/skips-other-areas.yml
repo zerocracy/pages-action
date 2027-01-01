@@ -5,11 +5,17 @@ input:
   -
     what: pmp
     area: scope
-    scope_setting: 42
+    scope_bonus: '(award (give 27 "outside HR"))'
+  -
+    what: note
+    area: hr
+    note_bonus: '(award (give 36 "outside the policy"))'
   -
     what: pmp
     area: hr
     hr_bonus: '(award (give 18 "for contributing"))'
 expected:
-  - /fb[count(f)=3]
+  - /fb[count(f)=4]
   - /fb/f[what='bylaws' and contains(html, '<strong>18</strong>')]
+  - /fb/f[what='bylaws' and not(contains(html, '<strong>27</strong>'))]
+  - /fb/f[what='bylaws' and not(contains(html, '<strong>36</strong>'))]
