@@ -37,6 +37,14 @@ grep -Fx "The factbase name is: 'factbase'" log.txt
     grep -Fx 'Auto-detected factbase: .fb' log.txt
 )
 
+(
+    touch backup.FB
+    shopt -s nocaseglob
+    export BASHOPTS
+    run_entry
+    grep -Fx 'Auto-detected factbase: .fb' log.txt
+)
+
 shopt -s dotglob
 export BASHOPTS
 run_entry
