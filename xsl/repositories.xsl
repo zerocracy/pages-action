@@ -10,13 +10,25 @@
     <xsl:sequence select="concat($n, ' ', $noun, if (string($n) = '1') then '' else 's')"/>
   </xsl:function>
   <xsl:template match="/" mode="repositories">
-    <xsl:if test="/fb/f[what='repo-details']">
+    <xsl:variable name="repositories" as="element(f)*">
+      <xsl:for-each-group select="/fb/f[what='repo-details']" group-by="if (not(repository/v) and repository castable as xs:positiveInteger) then concat((where, 'github')[1], ':', xs:integer(repository)) else generate-id()">
+        <xsl:for-each select="current-group()">
+          <xsl:sort select="if (_time castable as xs:dateTime) then xs:dateTime(_time) else ()" order="descending"/>
+          <xsl:sort select="if (z:value(updated_at) castable as xs:dateTime) then xs:dateTime(z:value(updated_at)) else ()" order="descending"/>
+          <xsl:sort select="if (_id castable as xs:integer) then xs:integer(_id) else ()" order="descending"/>
+          <xsl:if test="position() = 1">
+            <xsl:sequence select="."/>
+          </xsl:if>
+        </xsl:for-each>
+      </xsl:for-each-group>
+    </xsl:variable>
+    <xsl:if test="exists($repositories)">
       <div class="repositories">
         <h2>
           <xsl:text>Repositories where the work is happening</xsl:text>
         </h2>
         <ul>
-          <xsl:for-each select="/fb/f[what='repo-details']">
+          <xsl:for-each select="$repositories">
             <xsl:sort select="lower-case(normalize-space(z:value(repository_name)))"/>
             <xsl:variable name="repo" select="normalize-space(z:value(repository_name))"/>
             <xsl:variable name="updated" select="normalize-space(z:value(updated_at))[matches(., '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T|$)')][. castable as xs:dateTime or . castable as xs:date]"/>
