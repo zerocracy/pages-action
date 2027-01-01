@@ -10,6 +10,9 @@ base=$(realpath "$(dirname "$0")/..")
 unset "${!INPUT_@}"
 
 mkdir -p "${base}/target/entries-logs"
+# Keep a second runner from clearing the active entry's workspace and log.
+exec 9<"${base}/target/entries-logs"
+ruby -e 'abort("Entry tests are already running in this checkout") unless File.for_fd(9).flock(File::LOCK_EX | File::LOCK_NB)'
 
 run_entry() {
     local script="$1" sh logfile
@@ -17,7 +20,7 @@ run_entry() {
     rm -rf "${base}/target/${sh}"
     mkdir -p "${base}/target/${sh}" "$(dirname "${base}/target/entries-logs/${sh}.txt")"
     logfile="${base}/target/entries-logs/${sh}.txt"
-    if (cd "${base}/target/${sh}" && exec env -u INPUT_GITHUB-TOKEN "${script}" "${base}") </dev/null > "${logfile}" 2>&1; then
+    if (cd "${base}/target/${sh}" && exec env -u INPUT_GITHUB-TOKEN "${script}" "${base}") 9<&- </dev/null > "${logfile}" 2>&1; then
         echo "👍🏻 ${sh} passed"
     else
         if [ ! -s "${logfile}" ]; then

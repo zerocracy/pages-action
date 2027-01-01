@@ -39,6 +39,40 @@ class TestEntries < Minitest::Test
     end
   end
 
+  def test_an_overlapping_run_leaves_the_active_workspace_and_log_untouched
+    with_entries do |base|
+      write_script(base, 'entries/pass.sh', <<~SH)
+        if [ "$SECOND_RUN" = 'yes' ]; then
+          echo 'second run'
+          exit 0
+        fi
+        echo 'first run'
+        touch marker
+        SECOND_RUN=yes bash "$1/makes/entries.sh" > "$1/second.txt" 2>&1 && exit 13
+        test -f marker
+      SH
+      out, status = run_entries(base)
+      assert_predicate(status, :success?, out)
+      assert_includes(File.read(File.join(base, 'second.txt')), 'already running')
+      log = File.join(base, 'target/entries-logs/pass.sh.txt')
+      assert_equal("first run\n", File.read(log))
+      out, status = run_entries(base, { 'SECOND_RUN' => 'yes' })
+      assert_predicate(status, :success?, out)
+      assert_equal("second run\n", File.read(log))
+    end
+  end
+
+  def test_a_background_child_cannot_hold_the_runner_lock
+    with_entries do |base|
+      write_script(base, 'entries/pass.sh', 'sleep 5 >/dev/null 2>&1 &')
+      out, status = run_entries(base)
+      assert_predicate(status, :success?, out)
+      write_script(base, 'entries/pass.sh', 'exit 0')
+      out, status = run_entries(base)
+      assert_predicate(status, :success?, out)
+    end
+  end
+
   def test_propagates_a_discovery_failure
     with_entries do |base|
       write_script(base, 'bin/find', '/usr/bin/find "$@"; exit 13')
