@@ -533,10 +533,8 @@ echo "Publishing generated files to: ${INPUT_OUTPUT}"
 ruby "${SELF}/makes/publish.rb" "${staging}" "${INPUT_OUTPUT}" "${name}"
 
 if [ -f "${summary}" ]; then
-    {
-        if [ -s "${GITHUB_STEP_SUMMARY}" ]; then
-            printf '\n\n'
-        fi
-        cat "${summary}"
-    } >> "${GITHUB_STEP_SUMMARY}"
+    if [ -s "${GITHUB_STEP_SUMMARY}" ]; then
+        printf '\n\n' >> "${GITHUB_STEP_SUMMARY}"
+    fi
+    cat "${summary}" >> "${GITHUB_STEP_SUMMARY}"
 fi
