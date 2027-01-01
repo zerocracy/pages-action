@@ -6,11 +6,18 @@
 require 'fbe/fb'
 require 'time'
 
-Fbe.fb.txn do |fb|
+def moment(stamp)
+  return stamp if stamp.is_a?(Time)
+  raise(ArgumentError, 'Assessment date must be a time or an ISO timestamp') unless stamp.is_a?(String)
+  Time.iso8601(stamp.match?(/(?:Z|[+-]\d{2}(?::?\d{2})?)\z/i) ? stamp : "#{stamp}Z").utc
+end
+
+$fb.txn do |transaction|
+  fb = Fbe.fb(fb: transaction, global: {})
   today = $options.today.nil? ? Time.now : Time.parse($options.today)
   assessments =
     fb.query('(and (eq what "assessment") (exists text) (exists when))').each.filter_map do |a|
-      stamp = a['when'].min
+      stamp = a['when'].map { |value| moment(value) }.min
       next if stamp > today
       text = a['text'].find { |value| value.to_s.match?(/[^[:space:]\x00]/) }
       [stamp, text] unless text.nil?
