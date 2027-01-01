@@ -21,21 +21,21 @@
     <h2>
       <xsl:text>Dimensions of Terrain (DoT)</xsl:text>
     </h2>
+    <xsl:variable name="first" select="xs:dateTime(z:monday(1))"/>
     <xsl:variable name="weekly" as="element(week)*">
-      <xsl:for-each select="1 to $weeks">
-        <xsl:variable name="week" select="xs:integer(.)"/>
+      <xsl:for-each-group select="$dot_facts" group-by="1 + floor((z:when(when) - $first) div xs:dayTimeDuration('P7D'))">
         <xsl:variable name="sorted" as="element(f)*">
-          <xsl:perform-sort select="$dot_facts[z:in-week(z:when(when), $week)]">
+          <xsl:perform-sort select="current-group()">
             <xsl:sort select="z:when(when)"/>
             <xsl:sort select="if (_id castable as xs:integer) then xs:integer(_id) else ()"/>
           </xsl:perform-sort>
         </xsl:variable>
-        <week>
+        <week number="{current-grouping-key()}">
           <xsl:for-each-group select="for $f in $sorted return z:dimensions($f)" group-by="name()">
             <xsl:copy-of select="current-group()[last()]"/>
           </xsl:for-each-group>
         </week>
-      </xsl:for-each>
+      </xsl:for-each-group>
     </xsl:variable>
     <table>
       <colgroup>
@@ -79,8 +79,9 @@
             <td class="ff">
               <xsl:value-of select="$n"/>
             </td>
-            <xsl:for-each select="$weekly">
-              <xsl:variable name="measurement" select="*[name()=$n]"/>
+            <xsl:for-each select="1 to $weeks">
+              <xsl:variable name="week" select="."/>
+              <xsl:variable name="measurement" select="$weekly[@number=$week]/*[name()=$n]"/>
               <td class="ff right">
                 <xsl:value-of select="if ($measurement) then z:value($measurement) else ' '"/>
               </td>
