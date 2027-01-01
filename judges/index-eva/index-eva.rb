@@ -12,6 +12,7 @@ facts = Fbe.fb.query(
     (eq what 'earned-value')
     (exists when)
     (one when)
+    (or (absent _id) (and (one _id) (eq 'Integer' (type _id))))
     (eq 'Time' (type when))
     (or (absent _time) (and (one _time) (eq 'Time' (type _time))))
     (exists ev)
@@ -19,6 +20,7 @@ facts = Fbe.fb.query(
   "
 ).each.to_a
 indices = { 'ac' => 'n_cpi', 'pv' => 'n_spi' }
+counts = nil
 facts.each do |f|
   obsolete = []
   indices.each do |amount, index|
@@ -30,5 +32,18 @@ facts.each do |f|
       f.public_send("#{index}=", (f.ev.to_r / denominator).to_f)
     end
   end
-  Fbe.delete(f, *obsolete) unless obsolete.empty?
+  next if obsolete.empty?
+  if counts.nil?
+    counts = Fbe.fb.query('(exists _id)').each.lazy.map do |row|
+      ids = row['_id']
+      ids.first if ids.size == 1 && ids.first.is_a?(Integer)
+    end.tally
+    $loog.warn('Skipping index removal because of malformed fact IDs') if counts.key?(nil)
+  end
+  next if counts.key?(nil)
+  unless counts[f['_id'].first] == 1
+    $loog.warn('Skipping index removal because the earned-value ID is shared')
+    next
+  end
+  Fbe.delete(f, *obsolete)
 end
