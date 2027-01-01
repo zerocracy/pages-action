@@ -13,7 +13,7 @@ fi
 
 test -e target/fb/simple.fb
 # Only this Docker run may supply the simple fixture outputs checked by make verify.
-rm -f -- target/fb/pages/simple{-vitals.html,-badge.svg,.html,.xml,.json,.yaml}
+rm -f -- target/fb/pages/simple{-vitals.html,-vitals.json,-badge.svg,.html,.xml,.json,.yaml}
 
 docker run --rm \
     "--user=$(id -u):$(id -g)" \

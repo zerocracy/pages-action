@@ -6,7 +6,7 @@ set -e -o pipefail
 
 tree target/fb/
 
-for suffix in -vitals.html -badge.svg .html .xml .json .yaml; do
+for suffix in -vitals.html -vitals.json -badge.svg .html .xml .json .yaml; do
     file="target/fb/pages/simple${suffix}"
     if [ ! -f "${file}" ] || [ ! -s "${file}" ]; then
         echo "Missing or empty: ${file}" >&2

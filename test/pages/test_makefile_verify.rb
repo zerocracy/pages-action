@@ -50,7 +50,7 @@ class TestMakefileVerify < Minitest::Test
   def test_does_not_verify_stale_files_after_generation_fails
     fixture do |dir|
       FileUtils.mkdir_p(File.join(dir, 'target/fb/pages'))
-      %w[-vitals.html .html .xml .json .yaml].each do |suffix|
+      %w[-vitals.html -vitals.json .html .xml .json .yaml].each do |suffix|
         File.write(File.join(dir, "target/fb/pages/simple#{suffix}"), '')
       end
       stdout, stderr, status = run_make(dir, %w[verify], 'PROBE_FAIL' => 'yes')
@@ -70,6 +70,18 @@ class TestMakefileVerify < Minitest::Test
       refute_predicate(status, :success?, "#{stdout}\n#{stderr}")
       refute_path_exists(File.join(dir, 'verified'))
       assert_path_exists(other)
+    end
+  end
+
+  def test_rejects_a_missing_summary_even_when_a_previous_run_published_one
+    fixture do |dir|
+      pages = File.join(dir, 'target/fb/pages')
+      FileUtils.mkdir_p(pages)
+      File.write(File.join(pages, 'simple-vitals.json'), '{}')
+      stdout, stderr, status = run_make(dir, %w[verify], 'PROBE_SKIP' => '-vitals.json')
+      refute_predicate(status, :success?, "#{stdout}\n#{stderr}")
+      assert_includes(stderr, 'Missing or empty: target/fb/pages/simple-vitals.json')
+      refute_path_exists(File.join(dir, 'verified'))
     end
   end
 
@@ -137,7 +149,7 @@ class TestMakefileVerify < Minitest::Test
           test "${PROBE_FAIL:-no}" != yes
           sleep 0.1
           mkdir -p target/fb/pages
-          for suffix in -vitals.html -badge.svg .html .xml .json .yaml; do
+          for suffix in -vitals.html -vitals.json -badge.svg .html .xml .json .yaml; do
             test "$suffix" != "${PROBE_SKIP:-}" || continue
             if [ "$suffix" = "${PROBE_EMPTY:-}" ]; then
               : > "target/fb/pages/simple${suffix}"
