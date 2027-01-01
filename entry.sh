@@ -193,7 +193,7 @@ trap cleanup EXIT
 
 echo "The staging directory is: ${staging}"
 
-name=$(basename "${INPUT_FACTBASE}")
+name=$(basename -- "${INPUT_FACTBASE}")
 name="${name%.*}"
 while [[ "${name}" == .* ]]; do
     name="${name#.}"
