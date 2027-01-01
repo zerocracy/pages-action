@@ -45,12 +45,13 @@ class TestClipboard < Minitest::Test
       'const log = [];',
       'let click;',
       'let copied;',
+      'const fades = [];',
       'const node = () => ({',
       '  click: (f) => { click = f; },',
       "  attr: (name) => name === 'data-text' ? markdown : 'wrong attribute',",
       "  after: () => log.push('shown'),",
       '  delay() { return this; },',
-      "  fadeOut(done) { log.push('faded'); if (done) { done(); } return this; },",
+      '  fadeOut(done) { fades.push(done); return this; },',
       "  remove: () => log.push('removed')",
       '});',
       "global.$ = (arg) => (typeof arg === 'function' ? arg() : node());",
@@ -59,12 +60,18 @@ class TestClipboard < Minitest::Test
       'global.window = { isSecureContext: true };',
       File.read(File.join(__dir__, '../../js/clipboard.js')),
       'click({ currentTarget: {} });',
-      'setTimeout(() => process.stdout.write(JSON.stringify({ copied, log })), 10);'
+      'setImmediate(() => {',
+      '  for (const done of fades) {',
+      "    log.push('faded');",
+      '    if (done) { done(); }',
+      '  }',
+      '  process.stdout.write(JSON.stringify({ copied, log }));',
+      '});'
     ].join("\n")
     out, status = Open3.capture2('node', '-e', script)
     assert_predicate(status, :success?, out)
     result = JSON.parse(out)
     assert_equal(markdown, result['copied'], 'the clicked badge Markdown must reach the clipboard')
-    assert_equal(%w[shown faded removed], result['log'], 'the checkmark stays in the page after it faded')
+    assert_equal(%w[shown faded removed], result['log'], 'the checkmark should be removed only when its fade finishes')
   end
 end
