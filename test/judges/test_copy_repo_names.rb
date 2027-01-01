@@ -133,6 +133,40 @@ class TestCopyRepoNames < Minitest::Test
     assert_stops_on_limit(429)
   end
 
+  def test_refreshes_description_and_language_independently
+    fb = Factbase.new
+    [123, 456].each do |id|
+      award = fb.insert
+      award.what = 'award'
+      award.repository = id
+      cached = fb.insert
+      cached.what = 'repo-details'
+      cached.repository = id
+      cached.repository_name = "team/old-#{id}"
+      cached.description = 'Previous summary'
+      cached.language = 'Ruby'
+    end
+    stub_github('https://api.github.com/rate_limit', body: { rate: { limit: 5000, remaining: 4000 } })
+    stub_github(
+      'https://api.github.com/repositories/123',
+      body: { full_name: 'team/library', description: '', language: 'Python' }
+    )
+    stub_github(
+      'https://api.github.com/repositories/456',
+      body: { full_name: 'team/manual', description: 'User guide', language: nil }
+    )
+    load_it('copy-repo-names', fb)
+    details = fb.query('(eq what "repo-details")').each.sort_by(&:repository)
+    assert_equal([123, 456], details.map(&:repository))
+    library, manual = details
+    assert_equal(%w[team/library team/manual], [library.repository_name, manual.repository_name])
+    assert_nil(library['description'])
+    assert_equal('Python', library['language']&.first)
+    assert_nil(manual['language'])
+    assert_equal('User guide', manual['description']&.first)
+    assert_equal([123, 456], fb.query('(eq what "award")').each.map(&:repository).sort)
+  end
+
   def test_keeps_scanning_after_a_repository_specific_forbidden_response
     fb = Factbase.new
     [222, 333].each { |id| fb.insert.repository = id }
