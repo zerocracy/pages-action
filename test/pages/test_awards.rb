@@ -11,6 +11,35 @@ require 'qbash'
 require_relative '../test__helper'
 
 class TestAwards < Minitest::Test
+  def test_shows_awards_with_no_recipient_without_assigning_them_a_payout
+    xml = xslt(
+      "<r><xsl:apply-templates select='/' mode='awards'/></r>",
+      <<~XML,
+        <fb>
+          <f><is_human>1</is_human><who_name>alice</who_name><award>5</award><when>2024-06-01T00:00:00Z</when></f>
+          <f><is_human>1</is_human><why>review</why><award>11</award><when>2024-06-01T00:00:00Z</when></f>
+          <f><is_human>1</is_human><why>late</why><award>-2</award><when>2024-05-24T00:00:00Z</when></f>
+          <f><what>reconciliation</what><who_name>ALICE</who_name><when>2024-05-30T00:00:00Z</when>
+            <since>2024-05-01T00:00:00Z</since><awarded>0</awarded><payout>17</payout><balance>8</balance></f>
+        </fb>
+      XML
+      'today' => '2024-06-02T00:00:00Z'
+    )
+    rows = xml.xpath('//tbody/tr[td[@class="avatar"]]')
+    assert_equal(2, rows.size)
+    unknown = rows.find { |row| row.at_xpath('td[2]/span').text == 'Unattributed awards' }
+    assert_equal(%w[-2 11 9], unknown.xpath('td[@data-text]/@data-text').map(&:text).last(3))
+    assert_equal('2 awards', unknown.at_xpath('td[2]/a').text)
+    assert_empty(unknown.xpath('td[1]//img | td[2]/span/a'))
+    assert_empty(unknown.at_xpath('td[last()]').text.strip)
+    known = rows.find { |row| row != unknown }
+    assert_equal('13', known.at_xpath('td[last()]').text.strip)
+    payouts = toggled_rows(xml, known.at_xpath('td[2]/a')).find { |tr| tr.at_xpath('td[2]').text.strip == 'Payouts:' }
+    assert_equal(['17'], payouts.xpath('td/span[@title]').map(&:text))
+    assert_equal('14', xml.at_xpath('//tfoot/tr/td[last() - 1]/@data-text').text)
+    assert_equal(%w[late review], xml.xpath('//tbody/tr[td[2]="review" or td[2]="late"]/td[2]').map(&:text))
+  end
+
   def test_combines_login_case_variants_in_awards_and_reconciliations
     xml = xslt(
       "<r><xsl:apply-templates select='/' mode='awards'/></r>",
