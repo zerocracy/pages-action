@@ -12,6 +12,7 @@ facts = Fbe.fb.query(
     (eq what 'earned-value')
     (exists when)
     (one when)
+    (or (absent _id) (and (one _id) (eq 'Integer' (type _id))))
     (eq 'Time' (type when))
     (or (absent _time) (and (one _time) (eq 'Time' (type _time))))
     (exists ev)

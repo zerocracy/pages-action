@@ -148,6 +148,14 @@ class TestIndexEva < Minitest::Test
     fact.ac = 0
     fact.ev = 50
     fact.n_cpi = 0.5
+    fact.pv = 25
+    multiple = fb.insert
+    multiple.what = 'earned-value'
+    multiple._id = 9
+    multiple._id = 10
+    multiple.when = Time.utc(2024, 7, 9)
+    multiple.pv = 25
+    multiple.ev = 50
     valid = fb.insert
     valid._id = 8
     valid.what = 'earned-value'
@@ -159,6 +167,8 @@ class TestIndexEva < Minitest::Test
     log = Loog::Buffer.new
     load_it('index-eva', fb, {}, log)
     assert_includes(log.to_s, 'malformed fact IDs')
+    assert_nil(fact['n_spi'])
+    assert_nil(multiple['n_spi'])
     assert_equal([0.5], valid['n_cpi'])
     assert_equal([2.0], valid['n_spi'])
     assert_equal(['note'], fb.query('(eq _id 7)').each.map(&:what))
