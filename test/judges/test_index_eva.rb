@@ -136,6 +136,62 @@ class TestIndexEva < Minitest::Test
     assert_equal([50], facts.first['ev'])
   end
 
+  def test_keeps_calculating_indices_when_mixed_ids_prevent_a_rebuild
+    fb = Factbase.new
+    note = fb.insert
+    note._id = 7
+    note.what = 'note'
+    fact = fb.insert
+    fact._id = '7'
+    fact.what = 'earned-value'
+    fact.when = Time.utc(2024, 7, 7)
+    fact.ac = 0
+    fact.ev = 50
+    fact.n_cpi = 0.5
+    valid = fb.insert
+    valid._id = 8
+    valid.what = 'earned-value'
+    valid.when = Time.utc(2024, 7, 8)
+    valid.ac = 0
+    valid.ev = 50
+    valid.n_cpi = 0.5
+    valid.pv = 25
+    log = Loog::Buffer.new
+    load_it('index-eva', fb, {}, log)
+    assert_includes(log.to_s, 'malformed fact IDs')
+    assert_equal([0.5], valid['n_cpi'])
+    assert_equal([2.0], valid['n_spi'])
+    assert_equal(['note'], fb.query('(eq _id 7)').each.map(&:what))
+    assert_equal([[0.5]], fb.query("(eq _id '7')").each.map { |f| f['n_cpi'] })
+  end
+
+  def test_keeps_unrelated_facts_when_the_id_is_shared
+    fb = Factbase.new
+    note = fb.insert
+    note._id = 7
+    note.what = 'note'
+    note.text = 'Paid'
+    [7, 8].each do |id|
+      f = fb.insert
+      f._id = id
+      f.what = 'earned-value'
+      f.when = Time.utc(2024, 7, id)
+      f.ac = 0
+      f.ev = 50
+      f.n_cpi = 0.5
+    end
+    log = Loog::Buffer.new
+    2.times do
+      load_it('index-eva', fb, {}, log)
+      assert_nil(Fbe.fb.query('(eq _id 8)').each.first['n_cpi'])
+    end
+    assert_equal(3, fb.size)
+    assert_equal(['Paid'], fb.query("(eq what 'note')").each.map(&:text))
+    assert_equal([0.5], fb.query("(and (eq _id 7) (eq what 'earned-value'))").each.first['n_cpi'])
+    assert_nil(fb.query('(eq _id 8)').each.first['n_cpi'])
+    assert_includes(log.to_s, 'ID is shared')
+  end
+
   def test_keeps_processing_an_anonymous_fact_with_a_cached_index
     fb = Factbase.new
     fact = fb.insert
