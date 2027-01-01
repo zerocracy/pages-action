@@ -269,13 +269,21 @@ class TestCopyRepoNames < Minitest::Test
     assert_nil(details.first['updated_at'])
   end
 
-  def test_skips_repository_without_full_name
+  def test_removes_cached_details_when_the_name_disappears
     fb = Factbase.new
-    award = fb.insert
-    award.what = 'award'
-    award.repository = 666
+    [555, 666, 777, 888].each do |id|
+      award = fb.insert
+      award.what = 'award'
+      award.repository = id
+      next if id == 555
+      cached = fb.insert
+      cached.what = 'repo-details'
+      cached.repository = id
+      cached.repository_name = "acme/old-#{id}"
+    end
+    names = { 555 => nil, 666 => nil, 777 => '', 888 => 'acme/current' }
     client = Object.new
-    client.define_singleton_method(:repository) { |_id| { full_name: nil, private: false } }
+    client.define_singleton_method(:repository) { |id| { full_name: names.fetch(id), private: false } }
     orig = Fbe.method(:octo)
     Fbe.define_singleton_method(:octo) { client }
     begin
@@ -283,7 +291,9 @@ class TestCopyRepoNames < Minitest::Test
     ensure
       Fbe.define_singleton_method(:octo, orig)
     end
-    assert_empty(fb.query('(eq what "repo-details")').each.to_a, fb.to_json)
+    details = fb.query('(eq what "repo-details")').each
+    assert_equal([[888, 'acme/current']], details.map { |f| [f.repository, f.repository_name] })
+    assert_equal([555, 666, 777, 888], fb.query('(eq what "award")').each.map(&:repository).sort)
   end
 
   private
