@@ -67,6 +67,42 @@ class TestCopyWhoNames < Minitest::Test
     assert_equal("  alice-b \t", identity.name)
   end
 
+  def test_skips_incomplete_awards_before_copying_the_login
+    fb = Factbase.new
+    identity = fb.insert
+    identity.what = 'who-has-name'
+    identity.who = 42
+    identity.name = 'alice'
+    invalid = [[5, nil], %w[5 points], [[3, 5], 'points'], [5, 123], [5, %w[one two]]]
+    awards =
+      (invalid + [[0, 'reviewed'], [-5, 'reverted']]).map do |points, reason|
+        row = fb.insert
+        row.who = 42
+        row.when = Time.utc(2024, 6, 1)
+        Array(points).each { |value| row.award = value }
+        Array(reason).each { |value| row.why = value }
+        row
+      end
+    rejected =
+      [123, %w[first second]].map do |reason|
+        row = fb.insert
+        row.what = 'reconciliation'
+        row.who = 42
+        Array(reason).each { |value| row.why = value }
+        row
+      end
+    payment = fb.insert
+    payment.what = 'reconciliation'
+    payment.who = 42
+    2.times { load_it('copy-who-names', fb) }
+    assert_equal(
+      invalid.map { |points, reason| [Array(points), Array(reason)] },
+      awards.first(invalid.size).map { |row| [row['award'], Array(row['why'])] }
+    )
+    assert_empty((awards.first(invalid.size) + rejected).filter_map { |row| row['who_name'] })
+    assert_equal([['alice']] * 3, (awards.last(2) + [payment]).map { |row| row['who_name'] })
+  end
+
   def test_preserves_imported_awards_and_copies_the_name_to_later_writable_recipients
     fb = Factbase.new
     identity = fb.insert
