@@ -334,6 +334,7 @@
                 <xsl:variable name="history" select="if ($github and matches($id, '^[1-9][0-9]*$')) then key('named-awards', $id)[z:when(when) &lt;= $since]/who_name else ()"/>
                 <xsl:for-each select="if ($known) then $known else $history">
                   <xsl:sort select="z:when(../when)" order="ascending"/>
+                  <xsl:sort select="string(.)" order="ascending"/>
                   <xsl:if test="position() = last()">
                     <xsl:value-of select="z:recipient-login(.)"/>
                   </xsl:if>
