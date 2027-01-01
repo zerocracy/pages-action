@@ -81,6 +81,21 @@ class TestMakefileVerify < Minitest::Test
     end
   end
 
+  def test_rejects_the_wrong_report_in_either_html_file
+    {
+      '.html' => '<html><body><time id="generated-time">Today</time></body></html>',
+      '-vitals.html' => '<html><body><table id="facts"></table></body></html>'
+    }.each do |suffix, page|
+      fixture do |dir|
+        env = { 'PROBE_REPLACE' => suffix, 'PROBE_CONTENT' => page }
+        stdout, stderr, status = run_make(dir, %w[verify], env)
+        refute_predicate(status, :success?, "#{stdout}\n#{stderr}")
+        assert_includes(stderr, "simple#{suffix}")
+        refute_path_exists(File.join(dir, 'verified'))
+      end
+    end
+  end
+
   def test_rejects_a_docker_run_that_leaves_an_empty_badge
     fixture do |dir|
       stdout, stderr, status = run_make(dir, %w[verify], 'PROBE_EMPTY' => '-badge.svg')
@@ -143,6 +158,10 @@ class TestMakefileVerify < Minitest::Test
               : > "target/fb/pages/simple${suffix}"
             elif [ "$suffix" = "${PROBE_REPLACE:-}" ]; then
               echo "$PROBE_CONTENT" > "target/fb/pages/simple${suffix}"
+            elif [ "$suffix" = .html ]; then
+              echo '<html><body><table id="facts"></table></body></html>' > target/fb/pages/simple.html
+            elif [ "$suffix" = -vitals.html ]; then
+              echo '<html><body><time id="generated-time">Today</time></body></html>' > target/fb/pages/simple-vitals.html
             elif [ "$suffix" = -badge.svg ]; then
               echo '<svg xmlns="http://www.w3.org/2000/svg"/>' > target/fb/pages/simple-badge.svg
             elif [ "$suffix" = .xml ]; then
