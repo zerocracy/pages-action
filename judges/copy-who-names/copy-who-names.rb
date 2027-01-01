@@ -28,6 +28,8 @@ Fbe.fb.query(
     (not (eq what "who-has-name"))
     (or (exists award) (eq what "reconciliation"))
     (exists who)
+    (or (absent why) (and (one why) (eq "String" (type why))))
+    (or (absent award) (and (one award) (eq "Integer" (type award)) (exists why)))
     (or (and (absent award) (absent when)) (and (one when) (eq "Time" (type when))))
     (or (absent _time) (and (one _time) (eq "Time" (type _time))))
     (not (exists who_name)))'
