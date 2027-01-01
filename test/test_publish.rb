@@ -72,6 +72,29 @@ class TestPublish < Minitest::Test
     end
   end
 
+  def test_holds_the_output_lock_at_each_rename
+    skip('This check opens the output directory on POSIX') if File::ALT_SEPARATOR
+    publisher = <<~'RUBY'
+      File.singleton_class.prepend(Module.new do
+        def rename(source, target)
+          File.open(File.dirname(target)) do |reader|
+            abort("Unlocked during #{target}") if reader.flock(File::LOCK_SH | File::LOCK_NB)
+          end
+          puts File.basename(target)
+          super
+        end
+      end)
+      load ARGV.shift
+    RUBY
+    Dir.mktmpdir do |output|
+      message, status = publish(output, 'foo', 'new', '-e', publisher)
+      assert_predicate(status, :success?, message)
+      names = message.lines.map(&:strip).sort
+      refute_empty(names)
+      assert_equal(Dir.children(output).sort, names)
+    end
+  end
+
   def test_checks_for_directories_before_replacing_existing_files
     Dir.mktmpdir do |output|
       html = File.join(output, 'foo.html')
