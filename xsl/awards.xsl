@@ -53,6 +53,15 @@
     <xsl:variable name="sunday" select="$monday + xs:dayTimeDuration('P7D')"/>
     <xsl:value-of select="$when &gt;= $monday and $when &lt; $sunday"/>
   </xsl:function>
+  <!-- Pay can include awards older than the visible weeks. -->
+  <xsl:key name="awards-by-id" match="fb/f[award]" use="who"/>
+  <!-- Narrow the lookup, then let z:same-login apply the same matching rule as the recipient row. -->
+  <xsl:key name="awards-by-login" match="fb/f[award and not(who) and who_name]" use="normalize-space(who_name)" collation="http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive"/>
+  <xsl:function name="z:award-history" as="element(f)*">
+    <xsl:param name="id" as="xs:string"/>
+    <xsl:param name="name" as="xs:string"/>
+    <xsl:sequence select="if ($id != '') then key('awards-by-id', $id, $fb) else key('awards-by-login', normalize-space($name), $fb)[z:same-login(who_name, $name)]"/>
+  </xsl:function>
   <xsl:function name="z:payable" as="xs:integer">
     <xsl:param name="name" as="xs:string"/>
     <xsl:sequence select="z:payable('', $name)"/>
@@ -68,7 +77,7 @@
     <xsl:variable name="recs" select="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="latest" select="max(for $reconciliation in $recs return z:when($reconciliation/when))"/>
     <xsl:variable name="rec" select="$recs[z:when(when) = $latest][1]"/>
-    <xsl:sequence select="if ($rec) then xs:integer(sum($fb/f[award and is_human = 1 and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:when(when) &gt; z:instant(z:value($rec/since))]/award)) - xs:integer(z:value($rec/awarded)) + xs:integer(z:value($rec/balance)) else 0"/>
+    <xsl:sequence select="if ($rec) then xs:integer(sum(z:award-history($id, $name)[is_human = 1 and z:when(when) &gt; z:instant(z:value($rec/since))]/award)) - xs:integer(z:value($rec/awarded)) + xs:integer(z:value($rec/balance)) else 0"/>
   </xsl:function>
   <xsl:function name="z:payables">
     <xsl:param name="name" as="xs:string"/>
@@ -110,7 +119,7 @@
           </xsl:if>
         </xsl:for-each>
         <td class="right ff">
-          <xsl:variable name="accumulated" select="xs:integer(sum($fb/f[award and is_human = 1 and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:when(when) &gt; z:instant(z:value($rec/since))]/award))"/>
+          <xsl:variable name="accumulated" select="xs:integer(sum(z:award-history($id, $name)[is_human = 1 and z:when(when) &gt; z:instant(z:value($rec/since))]/award))"/>
           <xsl:variable name="delta" select="$accumulated - xs:integer(z:value($rec/awarded))"/>
           <xsl:variable name="payable" select="$accumulated - xs:integer(z:value($rec/awarded)) + xs:integer(z:value($rec/balance))"/>
           <xsl:attribute name="title">
