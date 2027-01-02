@@ -37,6 +37,24 @@ class TestReleaseWorkflow < Minitest::Test
     end
   end
 
+  def test_updates_only_the_version_of_the_documented_action
+    flow = YAML.load_file(File.join(__dir__, '../../.github/workflows/up.yml'))
+    edit = flow.fetch('jobs').fetch('up').fetch('steps').find { |step| step.key?('run') }.fetch('run')
+    original = <<~README
+      See `zerocracy/pages-action@0.5.0` for the previous setup.
+      jobs:
+        - uses: zerocracy/pages-action@0.9.1 # keep this note
+        - uses: other/pages-action@2.5.0
+        - uses: zerocracy/pages-action@master
+    README
+    Dir.mktmpdir do |dir|
+      readme = File.join(dir, 'README.md')
+      File.write(readme, original)
+      run_step(edit, { 'LATEST' => '1.2.3' }, dir)
+      assert_equal(original.sub('@0.9.1', '@1.2.3'), File.read(readme))
+    end
+  end
+
   def test_edits_the_pr_base_even_when_a_release_tag_already_contains_the_new_version
     flow = YAML.load_file(File.join(__dir__, '../../.github/workflows/up.yml'))
     steps = flow.fetch('jobs').fetch('up').fetch('steps')
