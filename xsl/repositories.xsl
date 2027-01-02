@@ -10,22 +10,27 @@
     <xsl:sequence select="concat($n, ' ', $noun, if (string($n) = '1') then '' else 's')"/>
   </xsl:function>
   <xsl:template match="/" mode="repositories">
-    <xsl:if test="/fb/f[what='repo-details']">
+    <xsl:variable name="repos" select="/fb/f[what='repo-details']"/>
+    <xsl:if test="$repos">
       <div class="repositories">
         <h2>
           <xsl:text>Repositories where the work is happening</xsl:text>
         </h2>
         <ul>
-          <xsl:for-each select="/fb/f[what='repo-details']">
+          <xsl:for-each select="$repos">
             <xsl:sort select="lower-case(normalize-space(z:value(repository_name)))"/>
             <xsl:variable name="repo" select="normalize-space(z:value(repository_name))"/>
             <xsl:variable name="updated" select="normalize-space(z:value(updated_at))[matches(., '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T|$)')][. castable as xs:dateTime or . castable as xs:date]"/>
+            <xsl:variable name="github" select="every $source in (where/v, where[not(v)]) satisfies $source='github'"/>
             <li>
               <xsl:choose>
-                <xsl:when test="$repo != ''">
+                <xsl:when test="$github and $repo != ''">
                   <a href="https://github.com/{$repo}">
                     <xsl:value-of select="$repo"/>
                   </a>
+                </xsl:when>
+                <xsl:when test="normalize-space($repo) != ''">
+                  <xsl:value-of select="$repo"/>
                 </xsl:when>
                 <xsl:when test="normalize-space(z:value(repository)) != ''">
                   <xsl:text>Repository #</xsl:text>
@@ -51,7 +56,7 @@
                 </xsl:if>
                 <xsl:if test="normalize-space(z:value(open_issues)) != ''">
                   <xsl:variable name="noun" select="if (z:value(open_issues) = '1') then 'issue or pull request' else 'issues and pull requests'"/>
-                  <xsl:sequence select="concat(z:value(open_issues), ' open ', $noun)"/>
+                  <xsl:sequence select="if ($github) then concat(z:value(open_issues), ' open ', $noun) else z:counted(z:value(open_issues), 'open issue')"/>
                 </xsl:if>
               </xsl:variable>
               <xsl:if test="exists($figures) or exists($updated)">
