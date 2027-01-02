@@ -89,7 +89,7 @@ function qo_render(canvas, data) {
       }
     });
   }
-  new Chart(ctx, {
+  const chart = new Chart(ctx, {
     type: 'line',
     plugins,
     data: data,
@@ -131,4 +131,8 @@ function qo_render(canvas, data) {
       }
     }
   });
+  const fallback = document.getElementById(`${canvas}-data`);
+  if (fallback && chart.ctx) {
+    fallback.hidden = true;
+  }
 }
