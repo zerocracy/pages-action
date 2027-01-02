@@ -115,16 +115,16 @@ class TestMakefile < Minitest::Test
       FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
       stdout, = Open3.capture2('make', '-n', '-C', dir, 'entries', '-o', 'assets')
       assert_includes(stdout, 'Saxon-HE/13.1/Saxon-HE-13.1.jar', stdout)
-      assert_includes(stdout, 'xmlresolver/6.1.1/xmlresolver-6.1.1.jar', stdout)
-      assert_includes(stdout, 'xmlresolver/6.1.1/xmlresolver-6.1.1-data.jar', stdout)
+      assert_includes(stdout, 'xmlresolver/6.2.1/xmlresolver-6.2.1.jar', stdout)
+      assert_includes(stdout, 'xmlresolver/6.2.1/xmlresolver-6.2.1-data.jar', stdout)
     end
   end
 
   def test_checks_the_size_of_cached_and_downloaded_jars
     Dir.mktmpdir do |dir|
       FileUtils.cp(File.join(__dir__, '../../Makefile'), dir)
-      jar = 'xmlresolver-6.1.1.jar'
-      cache = File.join(dir, '.m2/repository/org/xmlresolver/xmlresolver/6.1.1', jar)
+      jar = 'xmlresolver-6.2.1.jar'
+      cache = File.join(dir, '.m2/repository/org/xmlresolver/xmlresolver/6.2.1', jar)
       fetch = File.join(dir, 'bin/wget')
       FileUtils.mkdir_p([File.dirname(cache), File.dirname(fetch)])
       FileUtils.touch(cache)

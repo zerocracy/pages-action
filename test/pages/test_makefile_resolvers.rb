@@ -33,7 +33,7 @@ class TestMakefileResolvers < Minitest::Test
         out, status = Open3.capture2e(env, 'make', '-j2', 'target/saxon.jar', chdir: dir)
         assert_predicate(status, :success?, out)
         assert_equal(
-          %w[other.jar saxon.jar xmlresolver-6.1.0-sources.jar xmlresolver-6.1.1-data.jar xmlresolver-6.1.1.jar],
+          %w[other.jar saxon.jar xmlresolver-6.1.0-sources.jar xmlresolver-6.2.1-data.jar xmlresolver-6.2.1.jar],
           Dir.children(target).sort
         )
       end
