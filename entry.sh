@@ -530,6 +530,13 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
 fi
 
 echo "Publishing generated files to: ${INPUT_OUTPUT}"
+files=("${staging}/${name}"{.yaml,.xml,.json,.html,-vitals.html,-badge.svg})
+for file in "${files[@]}"; do
+    if [ ! -f "${file}" ] || [ ! -s "${file}" ]; then
+        echo "Generated file missing or empty: ${file}" >&2
+        exit 1
+    fi
+done
 ruby "${SELF}/makes/publish.rb" "${staging}" "${INPUT_OUTPUT}" "${name}"
 
 if [ -f "${summary}" ]; then
