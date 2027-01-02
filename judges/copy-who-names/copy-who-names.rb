@@ -6,6 +6,17 @@
 require 'fbe/fb'
 require 'time'
 
+targets = Fbe.fb.query(
+  '(and
+    (not (eq what "who-has-name"))
+    (or (exists award) (eq what "reconciliation"))
+    (exists who)
+    (or (and (absent award) (absent when)) (and (one when) (eq "Time" (type when))))
+    (or (absent _time) (and (one _time) (eq "Time" (type _time))))
+    (not (exists who_name)))'
+).each.to_a
+return if targets.empty?
+
 today = Time.parse($options.today) unless $options.today.nil?
 names =
   Fbe.fb.query(
@@ -23,15 +34,7 @@ names =
     [stamp.nil? ? 0 : 1, stamp || Time.at(0), login]
   end.to_h { |f, login| [f.who, login] }
 
-Fbe.fb.query(
-  '(and
-    (not (eq what "who-has-name"))
-    (or (exists award) (eq what "reconciliation"))
-    (exists who)
-    (or (and (absent award) (absent when)) (and (one when) (eq "Time" (type when))))
-    (or (absent _time) (and (one _time) (eq "Time" (type _time))))
-    (not (exists who_name)))'
-).each do |f|
+targets.each do |f|
   n = names[f.who]
   next if n.nil?
   f.who_name = n
