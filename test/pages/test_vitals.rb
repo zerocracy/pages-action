@@ -11,6 +11,23 @@ require 'webmock/minitest'
 require_relative '../test__helper'
 
 class TestVitals < Minitest::Test
+  def test_reports_the_exact_total_and_average_after_offsetting_large_awards
+    xml = xslt(
+      '<xsl:apply-imports/>',
+      <<~XML,
+        <fb>
+          <f><when>2024-06-03T00:00:00Z</when><award>9007199254740993</award></f>
+          <f><when>2024-06-04T00:00:00Z</when><award>-9007199254740992</award></f>
+        </fb>
+      XML
+      'today' => '2024-06-05T00:00:00Z', 'name' => 'test', 'logo' => 'x', 'url' => 'https://example.com',
+      'version' => '0.0.1', 'latest-version' => '0.0.1', 'fbe' => '0.0.50', 'adless' => 'false',
+      'css-links' => '', 'js-links' => '', 'css' => '', 'js' => ''
+    )
+    description = xml.at_xpath('//meta[@name="description"]')['content']
+    assert_includes(description, '+0.5 average points per task, 1 total points earned')
+  end
+
   def test_fn_pmp_matches_individual_policy_areas
     xml = xslt(
       '<r><xsl:value-of select="$days"/><xsl:apply-templates select="/" mode="awards"/></r>',
