@@ -20,8 +20,8 @@ $(() => {
       alert('Failed to copy to clipboard!');
       return;
     }
-    const $check = $('<span class="darkgreen"> ✓</span>');
-    $button.after($check);
+    const $check = $('<span class="darkgreen"> ✓ Copied</span>');
+    $button.siblings('[role="status"]').append($check);
     $check.delay(1000).fadeOut(() => $check.remove());
   };
   $('.copy').click((event) => {

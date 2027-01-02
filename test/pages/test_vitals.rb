@@ -49,6 +49,17 @@ class TestVitals < Minitest::Test
     end
   end
 
+  def test_copy_control_has_a_live_region_for_its_confirmation
+    html = generate_vitals_html
+    assert_match(%r{<span role="status">\s*</span>}, html)
+    doc = Nokogiri::HTML(html)
+    control = doc.at_css('.copy')
+    refute_nil(control)
+    region = control.parent.at_css('[role="status"]')
+    refute_nil(region)
+    assert_empty(region.text.strip)
+  end
+
   def test_skipping_the_validator_preserves_the_network_policy_for_the_next_test
     WebMock.disable_net_connect!(allow_localhost: true) do
       validation = self.class.new('test_validate_html_via_w3c')
