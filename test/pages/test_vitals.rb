@@ -11,6 +11,26 @@ require 'webmock/minitest'
 require_relative '../test__helper'
 
 class TestVitals < Minitest::Test
+  def test_counts_each_resolved_login_once_in_the_page_descriptions
+    xml = xslt(
+      '<xsl:apply-imports/>',
+      <<~XML,
+        <fb>
+          <f><who_name><v>alice</v><v>former</v></who_name><award>5</award><is_human>1</is_human>
+            <when>2024-06-01T00:00:00Z</when></f>
+          <f><who_name>alice</who_name><award>3</award><is_human>1</is_human><when>2024-06-02T00:00:00Z</when></f>
+        </fb>
+      XML
+      'today' => '2024-06-05T00:00:00Z', 'name' => 'test', 'logo' => 'x', 'url' => 'https://example.com',
+      'version' => '0.0.1', 'latest-version' => '0.0.1', 'fbe' => '0.0.50', 'adless' => 'false',
+      'css-links' => '', 'js-links' => '', 'css' => '', 'js' => ''
+    )
+    assert_equal(['@alice'], xml.xpath('//table[@id="awards"]/tbody/tr/td[2]/span/a').map(&:text))
+    %w[@name="description" @property="og:description"].each do |attr|
+      assert_includes(xml.at_xpath("//meta[#{attr}]")['content'], '8 total points earned, 1 contributor.')
+    end
+  end
+
   def test_fn_pmp_matches_individual_policy_areas
     xml = xslt(
       '<r><xsl:value-of select="$days"/><xsl:apply-templates select="/" mode="awards"/></r>',
