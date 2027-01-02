@@ -48,6 +48,46 @@ class TestCopyRepoNames < Minitest::Test
     assert_equal([12_345, 67_890], ids.sort)
   end
 
+  def test_prunes_an_imported_cache_without_a_fact_id
+    fb = Factbase.new
+    detail = fb.insert
+    detail.what = 'repo-details'
+    detail.repository = 12_345
+    load_it('copy-repo-names', fb, 'testing' => true)
+    assert_empty(fb.query('(eq what "repo-details")').each.to_a)
+  end
+
+  def test_never_deletes_an_unrelated_fact_with_the_same_imported_id
+    fb = Factbase.new
+    award = fb.insert
+    award.what = 'award'
+    award._id = 42
+    detail = fb.insert
+    detail.what = 'repo-details'
+    detail._id = 42
+    detail.repository = 12_345
+    load_it('copy-repo-names', fb, 'testing' => true)
+    assert_equal([42], fb.query('(eq what "award")').each.map(&:_id))
+  end
+
+  def test_removes_cached_details_after_the_last_source_reference_disappears
+    fb = Factbase.new
+    [12_345, 67_890].each do |id|
+      award = fb.insert
+      award.what = 'award'
+      award.repository = id
+    end
+    load_it('copy-repo-names', fb, 'testing' => true)
+    details = -> { fb.query('(eq what "repo-details")').each.map(&:repository).sort }
+    assert_equal([12_345, 67_890], details.call)
+    fb.query('(and (eq what "award") (eq repository 12345))').delete!
+    load_it('copy-repo-names', fb, 'testing' => true)
+    assert_equal([67_890], details.call)
+    fb.query('(eq what "award")').delete!
+    load_it('copy-repo-names', fb, 'testing' => true)
+    assert_empty(details.call)
+  end
+
   def test_skips_invalid_repository_ids_without_losing_the_valid_ones
     fb = Factbase.new
     invalid = ['missing-owner', 'acme/project', 0, -1]

@@ -7,11 +7,22 @@ require 'factbase/term'
 require 'fbe/fb'
 require 'fbe/octo'
 
-ids = Fbe.fb.query('(exists repository)').each.lazy.flat_map { |f| f['repository'] }.uniq.to_a
+sources = Fbe.fb.query('(and (exists repository) (not (eq what "repo-details")))')
+ids = sources.each.lazy.flat_map { |fact| fact['repository'] }.to_set
 ids.select! do |id|
   valid = id.is_a?(Integer) && id.positive?
   $loog.warn("Skipping invalid repository ID #{id.inspect}, expected a positive integer") unless valid
   valid
+end
+live = ids.map { |id| "(eq repository #{id})" }.join(' ')
+expired = Fbe.fb.query("(and (eq what 'repo-details') (exists repository) (not (or (never) #{live})))")
+unless expired.each.first.nil?
+  counts = Fbe.fb.query('(exists _id)').each.map { |row| row['_id'].first }.tally
+  if expired.each.any? { |row| row['_id'] && counts.fetch(row['_id'].first) > 1 }
+    $loog.warn('Skipping repository cleanup because imported facts share an ID')
+  else
+    expired.delete!
+  end
 end
 return if ids.empty?
 
