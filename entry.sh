@@ -78,16 +78,16 @@ if [[ "${judges_command[0]}" == */* && "${judges_command[0]}" != /* ]]; then
 fi
 echo "The 'judges' gem will be started as: '${JUDGES}'"
 
-# Each run of "judges" goes to the background and the script waits for it,
-# because Bash runs no trap until a foreground child exits. So a TERM or an
-# INT from a cancelled job reaches "judges" at once, and the script waits for
-# it to stop before cleaning up and exiting with the status of that signal.
+# Waiting on the background child lets Bash forward a cancellation signal immediately.
 child=''
-run_judges() {
-    "${judges_command[@]}" "$@" &
+run_child() {
+    "$@" &
     child=$!
     wait "${child}"
     child=''
+}
+run_judges() {
+    run_child "${judges_command[@]}" "$@"
 }
 stop() {
     if [ -n "${child}" ]; then
@@ -492,7 +492,7 @@ js_links="${js_links%$'\n'}"
 css=$(cat "${SELF}/target/css/main.css")
 js=$(cat "${SELF}/${INPUT_JS_FILE:-target/js/main.js}")
 fbe=$(cd "${SELF}" && bundle info fbe | sed -nE '1s/^[[:space:]]*\*[[:space:]]+fbe[[:space:]]+\(([^)]+)\).*/\1/p') || fbe=''
-java -cp "${SELF}/target/*" net.sf.saxon.Transform \
+run_child java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "-s:${staging}/${name}.rich.xml" \
     "-xsl:${SELF}/target/xsl/vitals.xsl" \
     "-o:${html}" \
@@ -510,11 +510,11 @@ java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "js-links=${js_links}" \
     "css=${css}" \
     "js=${js}"
-html-minifier "${html}" --config-file "${SELF}/html-minifier-config.json" -o "${html}"
+run_child html-minifier "${html}" --config-file "${SELF}/html-minifier-config.json" -o "${html}"
 echo "HTML generated at: ${html}"
 
 svg=${staging}/${name}-badge.svg
-java -cp "${SELF}/target/*" net.sf.saxon.Transform \
+run_child java -cp "${SELF}/target/*" net.sf.saxon.Transform \
     "-s:${staging}/${name}.rich.xml" \
     "-xsl:${SELF}/target/xsl/badge.xsl" \
     "-o:${svg}" \
