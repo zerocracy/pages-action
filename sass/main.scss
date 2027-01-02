@@ -15,6 +15,10 @@ footer {
     font-size: 0.8em;
     line-height: 1.2em;
     text-align: center;
+
+    .red {
+        color: #b22222;
+    }
 }
 
 article {
@@ -25,11 +29,15 @@ article {
     white-space: pre-wrap;
 }
 
+p a {
+    text-decoration: underline;
+}
+
 header {
     text-align: center;
 
-    a:hover {
-        text-decoration: none;
+    .gray {
+        color: #666;
     }
 
     img {
