@@ -168,7 +168,7 @@
           <xsl:value-of select="format-number(sum($facts/award), '0')"/>
           <xsl:text> total points earned, </xsl:text>
           <xsl:variable name="names" select="for $login in $facts[not(who)]/who_name[normalize-space(.) != ''] return z:recipient-login($login)"/>
-          <xsl:value-of select="z:counted(count(distinct-values($facts/who)) + count(distinct-values($names, $login-collation)), 'contributor')"/>
+          <xsl:value-of select="z:counted(count(distinct-values(for $who in $facts/who return z:value($who))) + count(distinct-values($names, $login-collation)), 'contributor')"/>
           <xsl:text>.</xsl:text>
         </xsl:variable>
         <meta name="description" content="{$description}"/>
