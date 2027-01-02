@@ -29,24 +29,29 @@ class TestVitals < Minitest::Test
   end
 
   def test_validate_html_via_w3c
-    WebMock.enable_net_connect! do
-      skip('not online') unless online?
-      html = generate_vitals_html
-      v = W3CValidators::NuValidator.new.validate_text(html)
-      errors = v.errors.map { |e| "  Line #{e.line}: #{e.message.strip}" }.join("\n")
-      assert_empty(v.errors, "W3C validation errors:\n#{errors}\n\nHTML:\n#{html}")
-    rescue Net::HTTPRetriableError => e
-      raise unless e.response.is_a?(Net::HTTPTemporaryRedirect) &&
-                   e.response['location'].to_s.start_with?('https://status.w3.org/incidents/')
-      jar = File.expand_path('../../node_modules/vnu-jar/build/dist/vnu.jar', __dir__)
-      output, status = Open3.capture2e('java', '-Xss4m', '-jar', jar, '--errors-only', '-', stdin_data: html)
-      assert_predicate(status, :success?, output)
-    rescue Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
-      SocketError, Net::OpenTimeout, Net::ReadTimeout,
-      W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
-      OpenSSL::SSL::SSLError
-      skip('W3C validator unavailable')
-    end
+    WebMock.enable_net_connect! { check_vitals_html }
+  end
+
+  def test_validator_skips_when_the_service_is_unavailable
+    error = assert_raises(Minitest::Skip) { validate_response(503) }
+    assert_match(/W3C validator unavailable/, error.message)
+  end
+
+  def test_validator_propagates_internal_server_errors
+    error = assert_raises(Net::HTTPFatalError) { validate_response(500) }
+    assert_equal('500', error.response.code)
+  end
+
+  def test_validator_rejects_an_invalid_document
+    error =
+      assert_raises(Minitest::Assertion) do
+        validate_response(200, [{ type: 'error', message: 'Missing title', lastLine: 1 }])
+      end
+    assert_match(/Missing title/, error.message)
+  end
+
+  def test_validator_accepts_a_valid_document
+    validate_response(200)
   end
 
   def test_skipping_the_validator_preserves_the_network_policy_for_the_next_test
@@ -707,6 +712,43 @@ class TestVitals < Minitest::Test
       validation.define_singleton_method(:online?) { true }
       validation.define_singleton_method(:generate_vitals_html) { html }
       validation.test_validate_html_via_w3c
+    end
+  end
+
+  def check_vitals_html
+    skip('not online') unless online?
+    html = generate_vitals_html
+    begin
+      v = W3CValidators::NuValidator.new.validate_text(html)
+      errors = v.errors.map { |e| "  Line #{e.line}: #{e.message.strip}" }.join("\n")
+      assert_empty(v.errors, "W3C validation errors:\n#{errors}\n\nHTML:\n#{html}")
+    rescue Net::HTTPRetriableError => e
+      raise unless e.response.is_a?(Net::HTTPTemporaryRedirect) &&
+                   e.response['location'].to_s.start_with?('https://status.w3.org/incidents/')
+      jar = File.expand_path('../../node_modules/vnu-jar/build/dist/vnu.jar', __dir__)
+      output, status = Open3.capture2e('java', '-Xss4m', '-jar', jar, '--errors-only', '-', stdin_data: html)
+      assert_predicate(status, :success?, output)
+    rescue Net::HTTPFatalError => e
+      raise unless e.response.code == '503'
+      skip('W3C validator unavailable')
+    rescue Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
+      SocketError, Net::OpenTimeout, Net::ReadTimeout,
+      W3CValidators::ValidatorUnavailable, W3CValidators::ParsingError,
+      OpenSSL::SSL::SSLError
+      skip('W3C validator unavailable')
+    end
+  end
+
+  def validate_response(status, messages = [])
+    WebMock.disable_net_connect! do
+      request = stub_request(:post, W3CValidators::NuValidator::MARKUP_VALIDATOR_URI)
+                .with(query: hash_including('out' => 'json'))
+                .to_return(status:, body: { messages: }.to_json, headers: { 'Content-Type' => 'application/json' })
+      define_singleton_method(:online?) { true }
+      define_singleton_method(:generate_vitals_html) { '<!doctype html><title>Vitals</title>' }
+      check_vitals_html
+    ensure
+      assert_requested(request)
     end
   end
 
