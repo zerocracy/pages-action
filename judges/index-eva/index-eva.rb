@@ -10,6 +10,8 @@ facts = Fbe.fb.query(
   "
   (and
     (eq what 'earned-value')
+    (absent stale)
+    (absent tombstone)
     (exists when)
     (one when)
     (eq 'Time' (type when))
