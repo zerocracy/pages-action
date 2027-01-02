@@ -25,6 +25,19 @@ class TestWhen < Minitest::Test
     )
   end
 
+  def test_keeps_the_valid_timestamp_next_to_malformed_values
+    assert_equal('2024-09-02', day_of('<v>unknown</v><v>2024-09-02T10:00:00Z</v><v/>'))
+    assert_equal('2024-09-02', day_of('<v>2024-02-30 00:00:00 UTC</v><v>2024-09-02 10:00:00 UTC</v>'))
+  end
+
+  def test_distinguishes_an_absent_cutoff_from_a_malformed_one
+    missing = xslt('<r><xsl:value-of select="empty(z:instant(/fb/since))"/></r>', '<fb/>')
+    assert_equal('true', missing.at_xpath('/r').text)
+    assert_raises(StandardError) do
+      xslt('<r><xsl:value-of select="z:instant(/fb/since)"/></r>', '<fb><since>unknown</since></fb>')
+    end
+  end
+
   def test_prints_a_date_without_a_timezone
     xml = xslt(
       '<r><xsl:value-of select="z:day(xs:date(z:when(/fb/f/when)))"/></r>',

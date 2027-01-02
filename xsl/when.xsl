@@ -6,10 +6,17 @@
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:z="https://www.zerocracy.com" version="2.0" exclude-result-prefixes="xs z">
   <xsl:function name="z:instant" as="xs:dateTime?">
     <xsl:param name="value" as="xs:string?"/>
+    <!-- A malformed reconciliation cutoff must not silently discard a balance. -->
+    <xsl:variable name="stamp" select="z:candidate-instant($value)"/>
+    <xsl:sequence select="if (exists($value) and empty($stamp)) then xs:dateTime($value) else $stamp"/>
+  </xsl:function>
+  <xsl:function name="z:candidate-instant" as="xs:dateTime?">
+    <xsl:param name="value" as="xs:string?"/>
     <xsl:choose>
       <!-- Factbase::ToJSON uses Ruby's UTC time representation. -->
       <xsl:when test="ends-with($value, ' UTC') and matches($value, '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$')">
-        <xsl:sequence select="xs:dateTime(concat(substring($value, 1, 10), 'T', substring($value, 12, 8), 'Z'))"/>
+        <xsl:variable name="utc" select="concat(substring($value, 1, 10), 'T', substring($value, 12, 8), 'Z')"/>
+        <xsl:sequence select="if ($utc castable as xs:dateTime) then xs:dateTime($utc) else ()"/>
       </xsl:when>
       <xsl:when test="not(contains($value, 'T')) and $value castable as xs:date">
         <xsl:variable name="day" select="xs:date($value)"/>
@@ -30,14 +37,15 @@
     at all answers with nothing, the way reading the property directly did.
     -->
     <xsl:param name="w" as="element()*"/>
-    <xsl:sequence select="min(for $v in ($w/v, $w[not(v)]) return z:instant($v))"/>
+    <xsl:sequence select="min(for $v in ($w/v, $w[not(v)]) return z:candidate-instant($v))"/>
   </xsl:function>
-  <xsl:function name="z:imported-instant" as="xs:dateTime">
+  <xsl:function name="z:imported-instant" as="xs:dateTime?">
     <!-- Imported ISO strings may use +0530 or +05 where XML Schema requires +05:30 or +05:00. -->
     <xsl:param name="value" as="xs:string"/>
     <xsl:variable name="stamp" select="upper-case(normalize-space($value))"/>
     <xsl:variable name="offset" select="replace($stamp, '(T.*[+-]\d{2})(\d{2})$', '$1:$2')"/>
-    <xsl:sequence select="xs:dateTime(replace($offset, '(T.*[+-]\d{2})$', '$1:00'))"/>
+    <xsl:variable name="normalized" select="replace($offset, '(T.*[+-]\d{2})$', '$1:00')"/>
+    <xsl:sequence select="if ($normalized castable as xs:dateTime) then xs:dateTime($normalized) else ()"/>
   </xsl:function>
   <xsl:function name="z:day" as="xs:string">
     <!--
