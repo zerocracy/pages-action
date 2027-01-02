@@ -6,6 +6,14 @@
 require 'fbe/fb'
 require 'time'
 
+def moment(stamp)
+  return stamp if stamp.is_a?(Time)
+  return unless stamp.is_a?(String)
+  Time.iso8601(stamp.match?(/(?:Z|[+-]\d{2}(?::?\d{2})?)\z/i) ? stamp : "#{stamp}Z")
+rescue ArgumentError
+  nil
+end
+
 today = Time.parse($options.today) unless $options.today.nil?
 names =
   Fbe.fb.query(
@@ -14,14 +22,14 @@ names =
       (exists who)
       (exists name))'
   ).each.filter_map do |f|
-    next if today && f['when'] && f['when'].min > today
+    stamp = f['when']&.filter_map { |value| moment(value) }&.min
+    next if today && stamp && stamp > today
     login = f['name'].find { |value| value.to_s.match?(/[^[:space:]\x00]/) }
     login = login.strip if login.is_a?(String)
-    [f, login] unless login.nil?
-  end.sort_by do |f, login|
-    stamp = f['when']&.min
+    [f.who, login, stamp] unless login.nil?
+  end.sort_by do |_who, login, stamp|
     [stamp.nil? ? 0 : 1, stamp || Time.at(0), login]
-  end.to_h { |f, login| [f.who, login] }
+  end.to_h { |who, login, _stamp| [who, login] }
 
 Fbe.fb.query(
   '(and
