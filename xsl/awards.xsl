@@ -16,6 +16,21 @@
     <xsl:param name="expected" as="xs:string"/>
     <xsl:sequence select="compare(z:recipient-login($actual), z:recipient-login($expected), $login-collation) = 0"/>
   </xsl:function>
+  <xsl:function name="z:account-source" as="xs:string">
+    <xsl:param name="fact" as="element(f)"/>
+    <xsl:sequence select="(z:value($fact/where), 'github')[1]"/>
+  </xsl:function>
+  <xsl:function name="z:account-key" as="xs:string">
+    <xsl:param name="fact" as="element(f)"/>
+    <xsl:sequence select="concat(z:account-source($fact), '|', if ($fact/who) then concat('id:', $fact/who) else concat('name:', z:recipient-login($fact/who_name)))"/>
+  </xsl:function>
+  <xsl:function name="z:same-account" as="xs:boolean">
+    <xsl:param name="fact" as="element(f)"/>
+    <xsl:param name="source" as="xs:string"/>
+    <xsl:param name="id" as="xs:string"/>
+    <xsl:param name="name" as="xs:string"/>
+    <xsl:sequence select="z:account-source($fact) = $source and (if ($id != '') then $fact/who = $id else (not($fact/who) and z:same-login($fact/who_name, $name)))"/>
+  </xsl:function>
   <xsl:function name="z:identity-login" as="xs:string">
     <xsl:param name="identity" as="element(f)"/>
     <xsl:variable name="login" select="($identity/name/v | $identity/name[not(v)])[normalize-space(.) != ''][1]"/>
@@ -58,17 +73,23 @@
     <xsl:sequence select="z:payable('', $name)"/>
   </xsl:function>
   <xsl:function name="z:payable" as="xs:integer">
+    <xsl:param name="id" as="xs:string"/>
+    <xsl:param name="name" as="xs:string"/>
+    <xsl:sequence select="z:payable('github', $id, $name)"/>
+  </xsl:function>
+  <xsl:function name="z:payable" as="xs:integer">
     <!--
     The amount payable to a user: what the latest "reconciliation" left as
     the balance, plus every award since that reconciliation was counted.
     Zero when the user has no reconciliation up to today.
     -->
+    <xsl:param name="source" as="xs:string"/>
     <xsl:param name="id" as="xs:string"/>
     <xsl:param name="name" as="xs:string"/>
-    <xsl:variable name="recs" select="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:when(when) &lt;= xs:dateTime($today)]"/>
+    <xsl:variable name="recs" select="$fb/f[what='reconciliation' and z:same-account(., $source, $id, $name) and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="latest" select="max(for $reconciliation in $recs return z:when($reconciliation/when))"/>
     <xsl:variable name="rec" select="$recs[z:when(when) = $latest][1]"/>
-    <xsl:sequence select="if ($rec) then xs:integer(sum($fb/f[award and is_human = 1 and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:when(when) &gt; z:instant(z:value($rec/since))]/award)) - xs:integer(z:value($rec/awarded)) + xs:integer(z:value($rec/balance)) else 0"/>
+    <xsl:sequence select="if ($rec) then xs:integer(sum($fb/f[award and is_human = 1 and z:same-account(., $source, $id, $name) and z:when(when) &gt; z:instant(z:value($rec/since))]/award)) - xs:integer(z:value($rec/awarded)) + xs:integer(z:value($rec/balance)) else 0"/>
   </xsl:function>
   <xsl:function name="z:payables">
     <xsl:param name="name" as="xs:string"/>
@@ -88,13 +109,19 @@
     </xsl:for-each>
   </xsl:function>
   <xsl:function name="z:payables">
+    <xsl:param name="id" as="xs:string"/>
+    <xsl:param name="name" as="xs:string"/>
+    <xsl:sequence select="z:payables('github', $id, $name)"/>
+  </xsl:function>
+  <xsl:function name="z:payables">
     <!--
     Calculates the amount to be paid to a user, according to the information
     in current awards and previously posted "reconciliation" facts.
     -->
+    <xsl:param name="source" as="xs:string"/>
     <xsl:param name="id" as="xs:string"/>
     <xsl:param name="name" as="xs:string"/>
-    <xsl:variable name="recs" select="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:when(when) &lt;= xs:dateTime($today)]"/>
+    <xsl:variable name="recs" select="$fb/f[what='reconciliation' and z:same-account(., $source, $id, $name) and z:when(when) &lt;= xs:dateTime($today)]"/>
     <xsl:variable name="latest" select="max(for $reconciliation in $recs return z:when($reconciliation/when))"/>
     <xsl:variable name="rec" select="$recs[z:when(when) = $latest][1]"/>
     <xsl:choose>
@@ -110,7 +137,7 @@
           </xsl:if>
         </xsl:for-each>
         <td class="right ff">
-          <xsl:variable name="accumulated" select="xs:integer(sum($fb/f[award and is_human = 1 and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:when(when) &gt; z:instant(z:value($rec/since))]/award))"/>
+          <xsl:variable name="accumulated" select="xs:integer(sum($fb/f[award and is_human = 1 and z:same-account(., $source, $id, $name) and z:when(when) &gt; z:instant(z:value($rec/since))]/award))"/>
           <xsl:variable name="delta" select="$accumulated - xs:integer(z:value($rec/awarded))"/>
           <xsl:variable name="payable" select="$accumulated - xs:integer(z:value($rec/awarded)) + xs:integer(z:value($rec/balance))"/>
           <xsl:attribute name="title">
@@ -308,11 +335,11 @@
         </tr>
       </thead>
       <tbody>
-        <xsl:for-each-group collation="{$login-collation}" select="$facts | $fb/f[what='reconciliation']" group-by="if (who) then concat('id:', string(who)) else concat('name:', z:recipient-login(who_name))">
+        <xsl:for-each-group collation="{$login-collation}" select="$facts | $fb/f[what='reconciliation']" group-by="z:account-key(.)">
           <xsl:sort select="sum(current-group()/award)" data-type="number" order="descending"/>
-          <xsl:variable name="key" select="current-grouping-key()"/>
-          <xsl:variable name="id" select="if (starts-with($key, 'id:')) then substring-after($key, 'id:') else ''"/>
-          <xsl:variable name="identities" select="$fb/f[what='who-has-name' and who=$id and (not(when) or z:when(when) &lt;= xs:dateTime($today)) and z:identity-login(.) != '']"/>
+          <xsl:variable name="source" select="z:account-source(.)"/>
+          <xsl:variable name="id" select="string(who)"/>
+          <xsl:variable name="identities" select="$fb/f[what='who-has-name' and who=$id and z:account-source(.)=$source and (not(when) or z:when(when) &lt;= xs:dateTime($today)) and z:identity-login(.) != '']"/>
           <xsl:variable name="name">
             <xsl:choose>
               <xsl:when test="$id != '' and $identities">
@@ -326,7 +353,7 @@
                 </xsl:for-each>
               </xsl:when>
               <xsl:when test="$id = ''">
-                <xsl:value-of select="substring-after($key, 'name:')"/>
+                <xsl:value-of select="z:recipient-login(who_name)"/>
               </xsl:when>
               <xsl:otherwise>
                 <xsl:variable name="known" select="current-group()[not(when) or z:when(when) &lt;= xs:dateTime($today)]/who_name[normalize-space(.) != '']"/>
@@ -341,8 +368,9 @@
               </xsl:otherwise>
             </xsl:choose>
           </xsl:variable>
-          <xsl:if test="count($facts[(if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name)))]) &gt; 0 or z:payable($id, string($name)) != 0">
+          <xsl:if test="count($facts[z:same-account(., $source, $id, $name)]) &gt; 0 or z:payable($source, $id, string($name)) != 0">
             <xsl:call-template name="programmer">
+              <xsl:with-param name="source" select="$source"/>
               <xsl:with-param name="id" select="$id"/>
               <xsl:with-param name="name" select="$name"/>
             </xsl:call-template>
@@ -392,12 +420,13 @@
     </table>
   </xsl:template>
   <xsl:template name="programmer">
+    <xsl:param name="source" select="'github'"/>
     <xsl:param name="id"/>
     <xsl:param name="name"/>
     <xsl:variable name="details" select="concat('details-', generate-id(.))"/>
     <tr>
       <td class="avatar" title="{$id}">
-        <xsl:if test="string($name) != ''">
+        <xsl:if test="$source = 'github' and string($name) != ''">
           <a href="https://github.com/{$name}">
             <img src="https://github.com/{$name}.png?size=64" width="64" height="64" alt="@{$name}" loading="lazy"/>
           </a>
@@ -406,6 +435,9 @@
       <td>
         <span class="ff" title="{$id}" id="{$details}-recipient">
           <xsl:choose>
+            <xsl:when test="$source != 'github'">
+              <xsl:value-of select="concat(if (string($name) != '') then concat('@', $name) else concat('#', $id), ' (', $source, ')')"/>
+            </xsl:when>
             <xsl:when test="string($name) != ''">
               <a href="https://github.com/{$name}">
                 <xsl:text>@</xsl:text>
@@ -422,7 +454,7 @@
           </xsl:choose>
         </span>
         <xsl:text> (</xsl:text>
-        <xsl:variable name="c" select="count($facts[(if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name)))]/award)"/>
+        <xsl:variable name="c" select="count($facts[z:same-account(., $source, $id, $name)]/award)"/>
         <a href="#" id="{$details}-count" aria-labelledby="{$details}-count {$details}-recipient" aria-expanded="false" onclick="$('.{$details}').toggle(); this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true'); return false;">
           <xsl:value-of select="$c"/>
           <xsl:text> award</xsl:text>
@@ -434,14 +466,14 @@
       </td>
       <xsl:for-each select="1 to $weeks">
         <xsl:variable name="week" select="."/>
-        <xsl:copy-of select="z:td-award(xs:integer(sum($facts[(if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:in-week(z:when(when), $week)]/award)))"/>
+        <xsl:copy-of select="z:td-award(xs:integer(sum($facts[z:same-account(., $source, $id, $name) and z:in-week(z:when(when), $week)]/award)))"/>
       </xsl:for-each>
-      <xsl:copy-of select="z:td-award(xs:integer(sum($facts[(if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name)))]/award)))"/>
+      <xsl:copy-of select="z:td-award(xs:integer(sum($facts[z:same-account(., $source, $id, $name)]/award)))"/>
       <xsl:if test="$fb/f[what='reconciliation']">
-        <xsl:copy-of select="z:payables($id, $name)"/>
+        <xsl:copy-of select="z:payables($source, $id, $name)"/>
       </xsl:if>
     </tr>
-    <xsl:if test="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name)))]">
+    <xsl:if test="$fb/f[what='reconciliation' and z:same-account(., $source, $id, $name)]">
       <tr class="sub tablesorter-childRow p-table p_{$name} {$details}" style="display: none;">
         <td>
           <!-- Avatar -->
@@ -455,8 +487,8 @@
           <xsl:variable name="week" select="."/>
           <td class="right">
             <xsl:choose>
-              <xsl:when test="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:in-week(z:when(when), $week)]">
-                <xsl:for-each select="$fb/f[what='reconciliation' and (if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name))) and z:in-week(z:when(when), $week)]">
+              <xsl:when test="$fb/f[what='reconciliation' and z:same-account(., $source, $id, $name) and z:in-week(z:when(when), $week)]">
+                <xsl:for-each select="$fb/f[what='reconciliation' and z:same-account(., $source, $id, $name) and z:in-week(z:when(when), $week)]">
                   <xsl:sort select="z:when(when)"/>
                   <xsl:if test="position() &gt; 1">
                     <br/>
@@ -501,7 +533,7 @@
         </td>
       </tr>
     </xsl:if>
-    <xsl:for-each select="$facts[(if ($id != '') then who=$id else (not(who) and z:same-login(who_name, $name)))]">
+    <xsl:for-each select="$facts[z:same-account(., $source, $id, $name)]">
       <xsl:sort select="z:when(when)"/>
       <xsl:variable name="fact" select="."/>
       <xsl:variable name="item" select="concat($details, '-', position())"/>
