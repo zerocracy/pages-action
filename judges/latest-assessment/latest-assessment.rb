@@ -16,21 +16,22 @@ Fbe.fb.txn do |fb|
       [stamp, text] unless text.nil?
     end
   summaries = fb.query('(eq what "latest-assessment")')
-  latest = assessments.max_by(&:first)
+  stamp = assessments.map(&:first).max
+  latest = assessments.select { |time, _| time == stamp }.map(&:last)
   current = summaries.each.to_a
-  if latest && current.one?
-    expected = { 'text' => latest.last, 'when' => latest.first, 'total' => assessments.size }
-    next if expected.all? { |key, value| current.first[key] == [value] }
+  if current.one?
+    recorded = current.first
+    matches = recorded['when'] == [stamp] && recorded['total'] == [assessments.size]
+    next if matches && latest.any? { |text| recorded['text'] == [text] }
   end
   if summaries.delete! != current.size
     $loog.warn('Skipping assessment refresh because a summary ID is shared with other facts')
     raise(Factbase::Rollback)
   end
-  next unless latest
-  stamp, text = latest
+  next if latest.empty?
   f = fb.insert
   f.what = 'latest-assessment'
-  f.text = text
+  f.text = latest.max_by(&:to_s)
   f.when = stamp
   f.total = assessments.size
 end

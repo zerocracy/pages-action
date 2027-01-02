@@ -4,10 +4,61 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'fbe/overwrite'
 require 'time'
 require_relative '../test__helper'
 
 class TestLatestAssessment < Minitest::Test
+  def test_retains_a_valid_historical_summary_among_ties
+    fb = Factbase.new
+    stamp = Time.utc(2024, 6, 10)
+    %w[Pending Verified].each_with_index do |text, index|
+      assessment = fb.insert
+      assessment._id = index + 1
+      assessment.what = 'assessment'
+      assessment.text = text
+      assessment.when = stamp
+    end
+    recorded = fb.insert
+    recorded.what = 'latest-assessment'
+    recorded.text = 'Pending'
+    recorded.when = stamp
+    recorded.total = 2
+    recorded._id = 42
+    recorded._job = 31
+    recorded._time = Time.utc(2024, 6, 11)
+    options = { 'today' => '2024-06-15T00:00:00Z', 'job_id' => '32' }
+    load_it('latest-assessment', fb, options)
+    latest = fb.query('(eq what "latest-assessment")')
+    assert_equal(
+      [[42, 31, Time.utc(2024, 6, 11), stamp, 'Pending', 2]],
+      latest.each.map { |f| [f._id, f._job, f._time, f.when, f.text, f.total] }
+    )
+    Fbe.overwrite(fb.query('(eq _id 1)').each.first, 'text', 'Revised', fb: fb)
+    load_it('latest-assessment', fb, options)
+    assert_equal([[32, stamp, 'Verified', 2]], latest.each.map { |f| [f._job, f.when, f.text, f.total] })
+  end
+
+  def test_keeps_the_same_summary_when_a_tied_assessment_changes_its_note
+    fb = Factbase.new
+    %w[Verified Pending].each_with_index do |text, index|
+      assessment = fb.insert
+      assessment._id = index + 1
+      assessment.what = 'assessment'
+      assessment.text = text
+      assessment.when = Time.utc(2024, 6, 10)
+      assessment.note = 'Original note'
+    end
+    options = { 'today' => '2024-06-15T00:00:00Z' }
+    load_it('latest-assessment', fb, options.merge('job_id' => '31'))
+    summary = fb.query('(eq what "latest-assessment")')
+    original = summary.each.first
+    assert_equal(['Verified', Time.utc(2024, 6, 10), 2], [original.text, original.when, original.total])
+    Fbe.overwrite(fb.query('(eq _id 1)').each.first, 'note', 'Reviewed', fb: fb)
+    load_it('latest-assessment', fb, options.merge('job_id' => '32'))
+    assert_equal([[31, 'Verified']], summary.each.map { |fact| [fact._job, fact.text] })
+  end
+
   def test_keeps_the_recorded_origin_of_an_unchanged_assessment_summary
     fb = Factbase.new
     a = fb.insert
