@@ -185,6 +185,50 @@ class TestAddBylawsHtml < Minitest::Test
     refute_includes(html(fb), '<strong>20</strong>', fb.to_json)
   end
 
+  def test_keeps_the_policy_sharing_the_id_of_stale_bylaws
+    fb = Factbase.new
+    with_formula(fb)
+    fb.query('(eq what "pmp")').each.first._id = 7
+    stale = fb.insert
+    stale._id = 7
+    stale.what = 'bylaws'
+    stale.html = 'previous'
+    before = fb.export
+    loog = Loog::Buffer.new
+    load_it('add-bylaws-html', fb, {}, loog)
+    assert_equal(before, fb.export)
+    assert_includes(loog.to_s, 'bylaws ID is shared')
+  end
+
+  def test_failed_write_preserves_both_identical_copies
+    fb = Factbase.new
+    with_formula(fb)
+    2.times do
+      previous = fb.insert
+      previous.what = 'bylaws'
+      previous._id = 7
+      previous.html = 'original'
+    end
+    before = fb.export
+    guarded = Factbase::Rules.new(fb, '(not (and (exists html) (not (eq html "original"))))')
+    assert_raises(ArgumentError) { load_it('add-bylaws-html', guarded) }
+    assert_equal(before, fb.export)
+  end
+
+  def test_can_replace_two_bylaws_sharing_an_id_with_each_other
+    fb = Factbase.new
+    with_formula(fb)
+    2.times do
+      stale = fb.insert
+      stale._id = 7
+      stale.what = 'bylaws'
+      stale.html = 'previous'
+    end
+    load_it('add-bylaws-html', fb)
+    assert_equal(1, bylaws(fb))
+    assert_includes(html(fb), '<strong>10</strong>')
+  end
+
   private
 
   def html(fb)

@@ -31,7 +31,7 @@ repos =
 repos.each do |id, json|
   $fb.txn do |transaction|
     fb = Fbe.fb(fb: transaction, global: {})
-    fb.query(
+    details = transaction.query(
       Factbase::Term.new(
         :and,
         [
@@ -39,7 +39,20 @@ repos.each do |id, json|
           Factbase::Term.new(:eq, [:repository, id])
         ]
       )
-    ).delete!
+    )
+    rows = details.each.to_a
+    counts = rows.filter_map { |f| f['_id']&.first }.tally
+    shared =
+      counts.any? do |uid, count|
+        fb.query(Factbase::Term.new(:eq, [:_id, uid])).each.take(count + 1).size > count
+      end
+    if shared
+      raise "Cannot remove private details for repository #{id} because the fact ID is shared" if json[:private]
+      $loog.warn('Skipping refresh because a repository details ID is shared with other facts')
+      next
+    end
+    rows.each_with_index { |f, i| f.retiring = i } if rows.size > 1
+    details.delete!
     next if json[:private] || json[:full_name].nil? || json[:full_name].empty?
     d = fb.insert
     d.what = 'repo-details'

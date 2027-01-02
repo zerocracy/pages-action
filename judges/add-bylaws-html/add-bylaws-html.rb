@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'factbase/term'
 require 'fbe/award'
 require 'fbe/fb'
 require 'redcarpet'
@@ -34,7 +35,18 @@ existing = bylaws.each.take(2)
 return if existing.one? && existing.first['html'] == [rendered]
 $fb.txn do |transaction|
   fb = Fbe.fb(fb: transaction, global: {})
-  fb.query('(eq what "bylaws")').delete!
+  prior = transaction.query('(eq what "bylaws")')
+  counts = prior.each.filter_map { |f| f['_id']&.first }.tally
+  shared =
+    counts.any? do |uid, count|
+      fb.query(Factbase::Term.new(:eq, [:_id, uid])).each.take(count + 1).size > count
+    end
+  if shared
+    $loog.warn('Skipping refresh because a bylaws ID is shared with other facts')
+    next
+  end
+  prior.each.with_index { |f, i| f.retiring = i } if existing.size > 1
+  prior.delete!
   s = fb.insert
   s.what = 'bylaws'
   s.html = rendered

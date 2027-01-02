@@ -63,6 +63,27 @@ class TestCopyRepoNames < Minitest::Test
     invalid.each { |id| assert_includes(log.to_s, id.inspect) }
   end
 
+  def test_keeps_a_source_fact_sharing_an_id_with_one_repository
+    fb = Factbase.new
+    work = fb.insert
+    work._id = 7
+    work.what = 'work'
+    work.repository = 18
+    work.repository = 19
+    stale = fb.insert
+    stale._id = 7
+    stale.what = 'repo-details'
+    stale.repository = 18
+    stale.repository_name = 'first/sample'
+    loog = Loog::Buffer.new
+    load_it('copy-repo-names', fb, { 'testing' => true }, loog)
+    assert_equal([18, 19], fb.query('(eq what "work")').each.first['repository'])
+    details = fb.query('(eq what "repo-details")').each.to_a
+    assert_equal([18, 19], details.map(&:repository).sort)
+    assert_equal('first/sample', details.find { |f| f.repository == 18 }.repository_name)
+    assert_includes(loog.to_s, 'repository details ID is shared')
+  end
+
   def test_refreshes_existing_repository_details
     fb = Factbase.new
     award = fb.insert
@@ -164,10 +185,33 @@ class TestCopyRepoNames < Minitest::Test
     Fbe.define_singleton_method(:octo) { client }
     begin
       load_it('copy-repo-names', fb)
+      assert_empty(fb.query('(eq what "repo-details")').each.to_a, fb.to_json)
+      2.times do
+        copy = fb.insert
+        copy._id = 7
+        copy.what = 'repo-details'
+        copy.repository = 777
+        copy.repository_name = 'acme/secret-plans'
+      end
+      load_it('copy-repo-names', fb)
+      assert_empty(fb.query('(eq what "repo-details")').each.to_a, fb.to_json)
+      work = fb.insert
+      work._id = 7
+      work.what = 'work'
+      work.repository = 777
+      shared = fb.insert
+      shared._id = 7
+      shared.what = 'repo-details'
+      shared.repository = 777
+      shared.repository_name = 'acme/secret-plans'
+      shared.description = 'Internal payroll engine'
+      before = fb.export
+      error = assert_raises(RuntimeError) { load_it('copy-repo-names', fb) }
+      assert_includes(error.message, 'Cannot remove private details for repository 777')
+      assert_equal(before, fb.export)
     ensure
       Fbe.define_singleton_method(:octo, orig)
     end
-    assert_empty(fb.query('(eq what "repo-details")').each.to_a, fb.to_json)
   end
 
   def test_warns_about_a_repository_that_fails
